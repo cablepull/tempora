@@ -1,0 +1,104 @@
+# tempora
+
+A forensic timeline library. It graphs highly complex sequences of events and walks a reader
+through a narrative about them, while keeping evidence and claims visibly apart.
+
+- **Uncertainty-aware time.** Every event is an interval. Clock offsets, clock uncertainty and
+  timestamp granularity are modelled per source; raw timestamps are never modified.
+- **Events without timestamps.** An event known only by ordering ("after A, before B") is bounded
+  by a constraint solver and drawn as what it is.
+- **Contradictions surface themselves.** A timestamp that violates an ordering constraint (a
+  timestomped file, a backdated commit, a wrong clock) is flagged and quarantined.
+- **Absence is drawn.** Declared gaps (cleared log, stopped sensor) and detected silences (a lane
+  that is quiet when its own rhythm says it should be busy) are hatched, not left blank.
+- **Observed and inferred never look alike.** Inferred events are hollow and carry a basis instead
+  of an artifact and hash.
+- **Competing hypotheses** over the same evidence, with support, contradiction and the key events
+  each one fails to address.
+- **Narrative as data.** Steps are saved views with citations. A lint checks every step: cited
+  events exist, lie in the window, were known at the step's as-of time, and are not all inferred.
+- **As-of replay.** Show only what the investigation knew at a given moment.
+- **Semantic zoom from months to microseconds**, decided per lane; aggregation never hides a key
+  event, and bins are coloured by the highest severity they contain.
+- **Two engines, one contract.** A JavaScript reference engine and a Rust/WebAssembly engine
+  (27 KB) that are tested to be bit-identical.
+- **Two renderers, one scene.** Canvas 2D and WebGL2 3D draw from the same scene description.
+- **Deterministic SVG export** with event ids, for reports.
+- **Zero dependencies.**
+
+## Run the examples
+
+```
+npm run serve        # then open http://localhost:8080/examples/
+npm test             # 35 tests, including JS/WASM parity on every scenario
+npm run bench        # engine benchmark
+npm run build:wasm   # needs Rust with the wasm32-unknown-unknown target
+```
+
+Three fictional scenarios are generated in the browser from seeded generators:
+
+| Scenario | Events | Span | What it exercises |
+|---|---:|---|---|
+| Enterprise intrusion (Halcyon Freight) | 120 k | 18 days | 21 sources, a firewall stamped 7 h off, a cleared log, a timestomped file, an undeclared log gap, the first hypothesis being wrong |
+| Supply chain (libquill 4.2.0) | 82 k | 5 months | forged commit date, day-granularity evidence, poisoned CI cache, two wrong hypotheses with real support |
+| Aviation (Port Ansel runway incursion) | 51 k | 4 days down to 0.1 s | recorders with no shared clock, 8 Hz telemetry beside witness memory, three hypotheses that are all partly right |
+
+Each has a guided walkthrough (arrow keys), and each step tells you what to toggle. Try "Correct
+clocks" off: the contradictions the raw timestamps produce are flagged immediately. The volume
+selector multiplies background activity up to about 1.2 million events.
+
+## Use
+
+```js
+import { Timeline, mountViewer } from 'tempora';
+
+const tl = await Timeline.create(dataset, { wasm: fetch('tempora.wasm') });   // falls back to JS
+mountViewer(document.getElementById('app'), tl);
+```
+
+Without the viewer:
+
+```js
+import { Timeline } from 'tempora/core';
+import { Canvas2DRenderer } from 'tempora/render/2d';
+
+const tl = await Timeline.create(dataset, { engine: 'js' });
+new Canvas2DRenderer(canvas, tl);
+tl.setView(t0, t1);            // microseconds since the epoch
+tl.setPivot('source');         // entity | source | kind | group
+tl.setClockOffset('fw', 7 * 3.6e9);
+tl.goStep(3);
+```
+
+The dataset format is in [docs/DATA-MODEL.md](docs/DATA-MODEL.md); the module layout and the
+optimisation choices are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Performance
+
+Node 22, one core, median of 15 runs after warm-up, intrusion scenario at three volumes. "Full frame
+scene" is everything a renderer needs for one frame at 1300 px: aggregation, detail query and row
+packing.
+
+| events | engine | index build | aggregate, full range | aggregate, 1% window | full frame scene |
+|---:|---|---:|---:|---:|---:|
+| 119,788 | js | 4.2 ms | 0.98 ms | 0.067 ms | 1.06 ms |
+| 119,788 | wasm | 6.6 ms | 0.66 ms | 0.014 ms | 0.80 ms |
+| 1,197,932 | js | 139.4 ms | 1.04 ms | 0.054 ms | 1.08 ms |
+| 1,197,932 | wasm | 87.1 ms | 0.57 ms | 0.050 ms | 0.70 ms |
+| 3,598,991 | js | 690.0 ms | 1.01 ms | 0.144 ms | 1.03 ms |
+| 3,598,991 | wasm | 393.6 ms | 1.15 ms | 0.130 ms | 0.68 ms |
+
+Frame cost does not grow with event count: zoomed-out frames are resampled from a precomputed
+histogram, and detail lanes are read through a per-lane index. WASM is faster on most kernels but
+not dramatically; its main value is predictable performance without JIT warm-up. Index build is
+dominated by the sort and is similar in both.
+
+## Status
+
+Version 0.1. Not yet done: mip levels for the histogram (one fixed resolution today), GPU picking
+in 3D (CPU projection today), touch gestures, a light theme switch in the viewer (the theme exists),
+TypeScript declarations, and importers for common formats (Plaso, Timesketch, CloudTrail).
+
+## License
+
+MIT

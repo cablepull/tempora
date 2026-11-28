@@ -1,0 +1,16 @@
+// Public API. Import only what you use: the core has no DOM dependency, renderers and the
+// viewer are separate modules, and the WASM engine is optional.
+export { Timeline } from './core/timeline.js';
+export { Store, FLAG } from './core/store.js';
+export { parseTime, fmtTime, fmtDuration, ticks, US } from './core/time.js';
+export { JsEngine, sortIndex } from './engine/js-engine.js';
+export { WasmEngine } from './engine/wasm-engine.js';
+export { detectGaps } from './analysis/coverage.js';
+export { evaluateHypotheses } from './analysis/hypotheses.js';
+export { lintNarrative } from './analysis/narrative.js';
+export { buildScene } from './render/scene.js';
+export { Canvas2DRenderer } from './render/canvas2d.js';
+export { WebGL3DRenderer } from './render/webgl3d.js';
+export { exportSVG } from './export/svg.js';
+export { mountViewer } from './ui/viewer.js';
+export { DARK, LIGHT } from './render/theme.js';

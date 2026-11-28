@@ -1,0 +1,61 @@
+// Scene builder: turns (timeline, viewport width) into a renderer-agnostic description.
+// Both the Canvas 2D and the WebGL 3D renderer draw from this, so they can never disagree
+// about what is on screen. Level of detail is decided per lane: a quiet lane shows individual
+// events while a busy lane next to it shows density bins.
+import { FLAG } from '../core/store.js';
+
+export const DEFAULTS = { binPx: 5, detailLimit: 90, maxRows: 3, markPx: 9, maxEdges: 1500 };
+
+export function buildScene(tl, width, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const s = tl.store, eng = tl.engine, { t0, t1 } = tl.view;
+  const lanes = tl.pivot.lanes, nL = lanes.length, lane = tl.pivot.lane;
+  const bins = Math.max(1, Math.floor(width / o.binPx));
+  const agg = eng.aggregate(t0, t1, bins);
+
+  const laneTotal = new Uint32Array(nL), laneDetail = new Uint8Array(nL);
+  let maxBin = 1;
+  for (let L = 0; L < nL; L++) {
+    let sum = 0;
+    for (let b = 0, p = L * bins; b < bins; b++, p++) { const v = agg.total[p]; sum += v; if (v > maxBin) maxBin = v; }
+    laneTotal[L] = sum; laneDetail[L] = sum <= o.detailLimit ? 1 : 0;
+  }
+
+  const cap = nL * o.detailLimit * 2 + 2048;
+  const q = eng.query(t0, t1, laneDetail, cap);
+  const idx = Array.from(q.idx).sort((a, b) => s.tMin[a] - s.tMin[b] || a - b);
+  const marks = Uint32Array.from(idx);
+  const rows = eng.pack(marks, ((t1 - t0) / width) * (o.markPx + 3), o.maxRows);
+
+  // Key and conflicting events inside dense lanes are never swallowed by aggregation.
+  // The same holds for anything the reader is being pointed at: cited, selected, or claimed by
+  // the active hypothesis.
+  const cited = new Set(tl.cited());
+  const hyp = tl.hyp.find((h) => h.id === tl.view.hypothesis) || null;
+  const must = new Set(tl.keyIdx);
+  for (const i of cited) must.add(i);
+  if (hyp) for (const i of hyp.byEvent.keys()) must.add(i);
+  if (tl.view.selected >= 0) must.add(tl.view.selected);
+  const pins = [];
+  const mask = tl.mask;
+  for (const i of must) {
+    if (s.tMax[i] < t0 || s.tMin[i] > t1 || laneDetail[lane[i]] || (mask && !mask[i])) continue;
+    pins.push(i);
+  }
+  pins.sort((a, b) => s.tMin[a] - s.tMin[b] || a - b);
+
+  const visible = new Set(marks); for (const i of pins) visible.add(i);
+  const edges = [];
+  for (const e of s.edges) {
+    const va = visible.has(e.a), vb = visible.has(e.b);
+    if (!va && !vb) continue;
+    if (mask && (!mask[e.a] || !mask[e.b])) continue;
+    edges.push(e);
+    if (edges.length >= o.maxEdges) break;
+  }
+
+  const gaps = tl.gaps.filter((g) => g.t1 > t0 && g.t0 < t1);
+  return { t0, t1, width, bins, binPx: width / bins, lanes, lane, agg, laneTotal, laneDetail, maxBin,
+    marks, rows, pins, edges, gaps, cited, hyp, truncated: q.count > cap,
+    selected: tl.view.selected, store: s, FLAG, maxRows: o.maxRows, markPx: o.markPx };
+}
