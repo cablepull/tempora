@@ -9,8 +9,9 @@ through a narrative about them, while keeping evidence and claims visibly apart.
   by a constraint solver and drawn as what it is.
 - **Contradictions surface themselves.** A timestamp that violates an ordering constraint (a
   timestomped file, a backdated commit, a wrong clock) is flagged and quarantined.
-- **Absence is drawn.** Declared gaps (cleared log, stopped sensor) and detected silences (a lane
-  that is quiet when its own rhythm says it should be busy) are hatched, not left blank.
+- **Absence is drawn.** Declared gaps are hatched and coloured by cause (destroyed, or lost to
+  outage, retention, an offline device, or never collected). Silences nobody declared are detected
+  from each lane's own daily and weekly rhythm.
 - **Observed and inferred never look alike.** Inferred events are hollow and carry a basis instead
   of an artifact and hash.
 - **Competing hypotheses** over the same evidence, with support, contradiction and the key events
@@ -30,17 +31,18 @@ through a narrative about them, while keeping evidence and claims visibly apart.
 
 ```
 npm run serve        # then open http://localhost:8080/examples/
-npm test             # 35 tests, including JS/WASM parity on every scenario
+npm test             # 44 tests, including JS/WASM parity on every scenario
 npm run bench        # engine benchmark
 npm run build:wasm   # needs Rust with the wasm32-unknown-unknown target
 ```
 
-Three fictional scenarios are generated in the browser from seeded generators:
+Four fictional scenarios are generated in the browser from seeded generators:
 
 | Scenario | Events | Span | What it exercises |
 |---|---:|---|---|
 | Enterprise intrusion (Halcyon Freight) | 120 k | 18 days | 21 sources, a firewall stamped 7 h off, a cleared log, a timestomped file, an undeclared log gap, the first hypothesis being wrong |
 | Supply chain (libquill 4.2.0) | 82 k | 5 months | forged commit date, day-granularity evidence, poisoned CI cache, two wrong hypotheses with real support |
+| Evidence gaps (Orrery Labs cloud breach) | 58 k | 9 days | 14 holes across 19 sources: destroyed, lost to operations, never collected, and two undeclared silences; what bridges each one |
 | Aviation (Port Ansel runway incursion) | 51 k | 4 days down to 0.1 s | recorders with no shared clock, 8 Hz telemetry beside witness memory, three hypotheses that are all partly right |
 
 Each has a guided walkthrough (arrow keys), and each step tells you what to toggle. Try "Correct

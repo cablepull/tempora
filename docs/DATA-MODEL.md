@@ -5,7 +5,7 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
 
 ```js
 {
-  meta: { title, blurb },
+  meta: { title, blurb, defaultPivot },        // defaultPivot: entity | source | kind | group
 
   sources: [{
     id, name, kind,
@@ -36,7 +36,8 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
     minGapUs, maxGapUs, note             // causal and before are ordering constraints
   }],
 
-  gaps: [{ source, entity, t0, t1, reason }],   // declared absence of evidence
+  gaps: [{ source, entity, t0, t1, reason,      // declared absence of evidence
+           cause }],                            // 'tamper' | 'outage' | 'retention' | 'offline' | 'not-collected' | 'rollback'
 
   hypotheses: [{
     id, name, summary,
@@ -50,6 +51,7 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
     hypothesis,                          // hypothesis to show, or null
     asOf,                                // show only evidence known by this time
     view,                                // '2d' | '3d'
+    pivot,                               // lanes for this step
     challenge                            // the step knowingly cites contradicting evidence
   }] }
 }

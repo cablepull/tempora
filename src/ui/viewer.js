@@ -4,7 +4,7 @@ import { Canvas2DRenderer, fmtCount } from '../render/canvas2d.js';
 import { WebGL3DRenderer } from '../render/webgl3d.js';
 import { lintNarrative } from '../analysis/narrative.js';
 import { fmtTime, fmtDuration, US } from '../core/time.js';
-import { DARK } from '../render/theme.js';
+import { DARK, gapColor, gapLabel } from '../render/theme.js';
 
 const CSS = `
 .tp-root{display:flex;flex-direction:column;height:100%;background:#0e1116;color:#d6dde8;font:12px/1.45 ui-sans-serif,system-ui,sans-serif}
@@ -142,7 +142,7 @@ export function mountViewer(el, tl, opts = {}) {
         h('div', {}, i.interval[1] - i.interval[0] > 2 * US.s ? `${fmtTime(i.interval[0], res)} to ${fmtTime(i.interval[1], res)} (${fmtDuration(i.interval[1] - i.interval[0])})` : fmtTime((i.interval[0] + i.interval[1]) / 2, res)),
         i.observed ? null : h('div', { class: 'd' }, 'inferred, not observed'), i.conflict ? h('div', { style: `color:${th.conflict}` }, 'contradicts an ordering constraint') : null];
     }
-    if (hit.type === 'gap') return [h('b', {}, hit.gap.kind === 'declared' ? 'No evidence in this window' : 'Unusual silence (detected)'), h('div', {}, hit.gap.reason),
+    if (hit.type === 'gap') return [h('b', { style: `color:${gapColor(th, hit.gap)}` }, gapLabel(hit.gap) + (hit.gap.sourceName ? ' · ' + hit.gap.sourceName : '')), h('div', {}, hit.gap.reason),
       h('div', { class: 'd' }, `${fmtTime(hit.gap.t0)} to ${fmtTime(hit.gap.t1)} (${fmtDuration(hit.gap.t1 - hit.gap.t0)})`)];
     return [h('b', {}, `${hit.count} events`), h('div', { class: 'd' }, `${hit.lane.label} · ${fmtTime(hit.t0)} + ${fmtDuration(hit.t1 - hit.t0)}`),
       h('div', {}, `highest severity ${hit.peak}` + (hit.inferred ? ` · ${hit.inferred} inferred` : '')), h('div', { class: 'd' }, 'zoom in to see individual events')];
@@ -163,7 +163,7 @@ export function mountViewer(el, tl, opts = {}) {
 
   function go(k) {
     const st = tl.goStep(k); if (!st) return;
-    hypSel.value = tl.view.hypothesis || '';
+    hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot;
     if (st.view && st.view !== mode && !opts.lockMode) setMode(st.view);
     if (st.window) { const p = (st.window[1] - st.window[0]) * 0.06; animateTo(st.window[0] - p, st.window[1] + p); }
   }
@@ -213,6 +213,17 @@ export function mountViewer(el, tl, opts = {}) {
         h('div', { class: 'tp-hbar' }, h('div', { style: `width:${x.support / maxW * 100}%;background:${th.support}` }), h('div', { style: `width:${x.contradict / maxW * 100}%;background:${th.contradict}` })),
         h('div', { style: 'color:#9aa6b8' }, `support ${x.support.toFixed(1)} · contradict ${x.contradict.toFixed(1)} · ${x.unexplained.length} key events not addressed`)))) : null;
 
+    // Evidence gaps, widest first within each class; click to go there.
+    const rank = (g) => (g.kind === 'detected' ? 0 : g.cause === 'tamper' ? 1 : 2);
+    const uniq = new Map(); for (const g of tl.gaps) { const key = `${g.kind}|${g.source || tl.pivot.lanes[g.lane].key}|${g.t0}|${g.t1}`; if (!uniq.has(key)) uniq.set(key, { ...g, lanes: 1 }); else uniq.get(key).lanes++; }
+    const gl = [...uniq.values()].sort((a, b) => rank(a) - rank(b) || a.t0 - b.t0);
+    const gapSec = gl.length ? h('div', { class: 'tp-sec' }, h('h3', {}, `Evidence gaps (${gl.length})`), gl.map((g) => {
+      const pad = (g.t1 - g.t0) * 0.6;
+      return h('div', { class: 'tp-cite', title: g.reason, onclick: () => animateTo(Math.max(g.t0 - pad, s.range[0]), Math.min(g.t1 + pad, s.range[1])) },
+        h('i', { class: 'tp-sw', style: `background:${gapColor(th, g)};min-width:10px;margin-top:4px` }),
+        h('span', {}, h('b', { style: `color:${gapColor(th, g)};font-weight:600` }, gapLabel(g).toLowerCase()), ` · ${g.sourceName || tl.pivot.lanes[g.lane].label} · ${fmtDuration(g.t1 - g.t0)}`, h('div', { style: 'color:#7c8798' }, fmtTime(g.t0, US.min) + (g.lanes > 1 ? ` · ${g.lanes} lanes` : ''))));
+    })) : null;
+
     const issues = lint.filter((l) => l.level !== 'info'), unc = lint.filter((l) => l.level === 'info');
     const lintSec = h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative check'),
       issues.length ? issues.map((l) => h('div', { class: 'tp-lint ' + l.level }, l.message)) : h('div', { class: 'tp-lint' }, 'Every step cites evidence that exists, was known at the time, and lies in its window.'),
@@ -221,8 +232,8 @@ export function mountViewer(el, tl, opts = {}) {
     const sw = (c, t, extra = '') => h('span', {}, h('i', { class: 'tp-sw', style: `background:${c};${extra}` }), t);
     const legend = h('div', { class: 'tp-sec' }, h('h3', {}, 'Legend'), h('div', { class: 'tp-legend' },
       th.sev.map((c, i) => sw(c, 'sev ' + i)), sw('transparent', 'inferred', 'border:1.6px solid #9aa6b8;border-radius:50%'), sw('#9aa6b855', 'time uncertainty', 'width:22px;height:6px;border:1px solid #9aa6b8'),
-      sw(th.gapDeclared, 'no evidence'), sw(th.gapDetected, 'silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw(th.conflict, 'contradiction')));
-    side.replaceChildren(...[narr, detail, hyps, lintSec, legend].filter(Boolean));
+      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'not collected / lost'), sw(th.gapDetected, 'unexplained silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw(th.conflict, 'contradiction')));
+    side.replaceChildren(...[narr, detail, gapSec, hyps, lintSec, legend].filter(Boolean));
   }
   const around = (i) => { const w = Math.max((i.interval[1] - i.interval[0]) * 3, 2 * US.min), c = (i.interval[0] + i.interval[1]) / 2; return [c - w / 2, c + w / 2]; };
 

@@ -104,7 +104,8 @@ export class Builder {
 
   /** A silence nobody declared: background activity skips it, but the dataset does not say so. */
   silence(source, entity, from, to) { this.gaps.push({ source, entity, t0: this.t(from), t1: this.t(to), hidden: true }); return this; }
-  gap(source, entity, from, to, reason) { const g = { source, entity, t0: this.t(from), t1: this.t(to), reason }; this.gaps.push(g); return this; }
+  /** cause: 'tamper' (default) | 'outage' | 'retention' | 'offline' | 'not-collected' | 'rollback' */
+  gap(source, entity, from, to, reason, cause) { const g = { source, entity, t0: this.t(from), t1: this.t(to), reason, cause: cause || 'tamper' }; this.gaps.push(g); return this; }
   cause(from, to, note) { this.edges.push({ from, to, type: 'causal', note }); return this; }
   before(from, to, note, o = {}) { this.edges.push({ from, to, type: 'before', note, minGapUs: o.min, maxGapUs: o.max }); return this; }
   corr(from, to, note) { this.edges.push({ from, to, type: 'correlated', note }); return this; }
@@ -116,7 +117,7 @@ export class Builder {
   }
   step(title, text, window, cites, o = {}) {
     this.steps.push({ title, text, window: [this.t(window[0]), this.t(window[1])], cites, hypothesis: o.hyp === undefined ? undefined : o.hyp,
-      asOf: o.asOf ? this.t(o.asOf) : null, view: o.view || '2d', challenge: !!o.challenge });
+      asOf: o.asOf ? this.t(o.asOf) : null, view: o.view || '2d', challenge: !!o.challenge, pivot: o.pivot });
     return this;
   }
 

@@ -1,7 +1,7 @@
 // Deterministic static export. Same data + same view = byte-identical SVG, suitable for a report
 // appendix. Every individually drawn event carries its id, so prose can cite marks by id.
 import { buildScene } from '../render/scene.js';
-import { LIGHT } from '../render/theme.js';
+import { LIGHT, gapColor } from '../render/theme.js';
 import { ticks, fmtTime, US } from '../core/time.js';
 import { fmtTick } from '../render/canvas2d.js';
 
@@ -33,7 +33,7 @@ export function exportSVG(tl, { width = 1400, theme = LIGHT, title } = {}) {
   });
   for (const g of sc.gaps) {
     const xa = Math.max(G, X(g.t0)), xb = Math.min(width - 10, X(g.t1)); if (xb - xa < 1) continue;
-    o.push(`<rect x="${f(xa)}" y="${AX + g.lane * LH + 1}" width="${f(xb - xa)}" height="${LH - 2}" fill="url(#${g.kind === 'declared' ? 'hd' : 'hs'})" opacity="0.7"><title>${esc(g.reason)}</title></rect>`);
+    o.push(`<rect x="${f(xa)}" y="${AX + g.lane * LH + 1}" width="${f(xb - xa)}" height="${LH - 2}" fill="${gapColor(theme, g)}" fill-opacity="0.22" stroke="${gapColor(theme, g)}" stroke-dasharray="2 3"><title>${esc(g.reason)}</title></rect>`);
   }
   const rowH = (LH - 6) / sc.maxRows, pos = new Map();
   const mark = (i, cy) => {

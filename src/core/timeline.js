@@ -19,7 +19,7 @@ export class Timeline {
 
   constructor(store) {
     this.store = store; this.listeners = new Set(); this.engine = null; this.rev = 0;
-    this.view = { t0: 0, t1: 1, pivot: 'entity', step: -1, hypothesis: null, selected: -1 };
+    this.view = { t0: 0, t1: 1, pivot: store.meta.defaultPivot || 'entity', step: -1, hypothesis: null, selected: -1 };
     this.filter = { asOf: Infinity, minSev: 0, text: '', hideInferred: false };
     this.stats = { solve: null, conflicts: [] };
   }
@@ -129,6 +129,7 @@ export class Timeline {
     k = Math.max(0, Math.min(steps.length - 1, k));
     const st = steps[k]; this.view.step = k;
     if (st.hypothesis !== undefined) this.view.hypothesis = st.hypothesis;
+    if (st.pivot && st.pivot !== this.view.pivot) { this.view.pivot = st.pivot; this.applyPivot(); }
     this.filter.asOf = st.asOf == null ? Infinity : st.asOf; this.applyFilter();
     this.emit('step');
     return st;

@@ -1,6 +1,6 @@
 // Canvas 2D renderer. Draws a scene (see scene.js); owns no data and no analysis.
 import { buildScene } from './scene.js';
-import { DARK } from './theme.js';
+import { DARK, gapColor, gapLabel } from './theme.js';
 import { ticks, fmtTime, US } from '../core/time.js';
 
 const GUTTER = 168, AXIS = 30, LANE = 30, GROUP_GAP = 8;
@@ -62,13 +62,17 @@ export class Canvas2DRenderer {
     for (const gap of sc.gaps) {
       const y = ly[gap.lane] + oy; if (y > H || y + LANE < AXIS) continue;
       const xa = Math.max(GUTTER, X(gap.t0)), xb = Math.min(W, X(gap.t1)); if (xb - xa < 1) continue;
-      const col = gap.kind === 'declared' ? th.gapDeclared : th.gapDetected;
+      const col = gapColor(th, gap);
       g.save(); g.beginPath(); g.rect(xa, y + 1, xb - xa, LANE - 2); g.clip();
       g.globalAlpha = 0.13; g.fillStyle = col; g.fillRect(xa, y, xb - xa, LANE);
       g.globalAlpha = 0.55; g.strokeStyle = col; g.lineWidth = 1; g.beginPath();
       for (let hx = xa - LANE; hx < xb; hx += 7) { g.moveTo(hx, y + LANE); g.lineTo(hx + LANE, y); }
       g.stroke(); g.restore();
-      if (xb - xa > 90) { g.fillStyle = col; g.fillText(gap.kind === 'declared' ? 'NO EVIDENCE' : 'SILENT', xa + 6, y + LANE / 2); }
+      if (xb - xa > 70) {                               // name the source: other sources may still cover this lane
+        const full = (gap.sourceName && sc.lanes[gap.lane].label !== gap.sourceName ? gap.sourceName + ' · ' : '') + gapLabel(gap);
+        const txt = g.measureText(full).width + 14 < xb - xa ? full : gapLabel(gap);
+        if (g.measureText(txt).width + 14 < xb - xa) { const w = g.measureText(txt).width; g.fillStyle = th.bg; g.globalAlpha = 0.78; g.fillRect(xa + 4, y + LANE / 2 - 7, w + 6, 14); g.globalAlpha = 1; g.fillStyle = col; g.fillText(txt, xa + 7, y + LANE / 2); }
+      }
       this.hits.push({ type: 'gap', gap, x0: xa, x1: xb, y0: y, y1: y + LANE });
     }
 

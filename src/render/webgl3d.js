@@ -4,7 +4,7 @@
 // between their endpoints, density becomes a skyline you can read obliquely, and evidence gaps
 // stand up as curtains you cannot miss. No dependencies: one instanced-box program, one line program.
 import { buildScene } from './scene.js';
-import { DARK, hexRgb } from './theme.js';
+import { DARK, hexRgb, gapColor } from './theme.js';
 import { ticks } from '../core/time.js';
 import { clip, fmtTick } from './canvas2d.js';
 
@@ -173,7 +173,7 @@ export class WebGL3DRenderer {
     // evidence gaps: a slab on the floor and a translucent curtain
     for (const g of sc.gaps) {
       const xa = cx(g.t0), xb = cx(g.t1); if (xb - xa < 0.01) continue;
-      const col = hexRgb(g.kind === 'declared' ? th.gapDeclared : th.gapDetected);
+      const col = hexRgb(gapColor(th, g));
       this.#box(opaque, (xa + xb) / 2, 0.006, z[g.lane], xb - xa, 0.012, LANE_Z * 0.9, col, 1);
       this.#box(clear, (xa + xb) / 2, 0.75, z[g.lane], xb - xa, 1.5, LANE_Z * 0.86, col, 0.16);
     }

@@ -10,6 +10,7 @@ const expected = {
   intrusion: { conflicts: ['e2', 'e3'], rawConflicts: ['b0', 'b1', 'e2', 'e3'], winner: 'H1' },
   supplychain: { conflicts: ['p1', 's7'], rawConflicts: ['d2', 'dB', 'p1', 's7'], winner: 'H1' },
   runway: { conflicts: [], rawConflicts: ['c1', 'p0'], winner: 'H3' },
+  gaps: { conflicts: [], rawConflicts: [], winner: 'H1', silences: ['CI runner logs', 'Export bucket access log'] },
 };
 
 for (const sc of scenarios) {
@@ -35,7 +36,7 @@ for (const sc of scenarios) {
     });
     await t.test('gap detection finds the undeclared silence and nothing else', () => {
       const found = tl.gaps.filter((g) => g.kind === 'detected').map((g) => tl.pivot.lanes[g.lane].label);
-      assert.deepEqual(found, sc.id === 'intrusion' ? ['PROXY01'] : []);
+      assert.deepEqual(found.sort(), expected[sc.id].silences || (sc.id === 'intrusion' ? ['PROXY01'] : []));
     });
     await t.test('SVG export is deterministic and carries event ids', () => {
       tl.goStep(1); const st = s.narrative.steps[1]; tl.setView(st.window[0], st.window[1]);
