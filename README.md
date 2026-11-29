@@ -72,6 +72,18 @@ tl.setClockOffset('fw', 7 * 3.6e9);
 tl.goStep(3);
 ```
 
+### From a CDN
+
+Once a release is tagged and the repository is public, no install is needed:
+
+```js
+const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@v0.1.0/';
+const { Timeline, mountViewer } = await import(base + 'src/index.js');
+const tl = await Timeline.create(dataset, { wasm: fetch(base + 'dist/tempora.wasm') });
+```
+
+Details, caveats and the release procedure are in [docs/RELEASING.md](docs/RELEASING.md).
+
 The dataset format is in [docs/DATA-MODEL.md](docs/DATA-MODEL.md); the module layout and the
 optimisation choices are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
