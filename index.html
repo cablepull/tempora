@@ -83,10 +83,10 @@
 
 <div class="wrap">
   <div class="instrument" id="instrument">
-    <iframe src="examples/view.html?v=0.2.0&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
+    <iframe src="examples/view.html?v=0.3.0&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
     <button class="guard" type="button" aria-label="Explore this case"><span>Explore this case</span></button>
   </div>
-  <p class="caption">A fictional cloud breach, running here from release 0.2.0 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
+  <p class="caption">A fictional cloud breach, running here from release 0.3.0 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
 </div>
 
 <div class="wrap">
@@ -136,6 +136,24 @@
 
     <div class="feature flip">
       <div>
+        <h3>Change the hypothesis, keep your place</h3>
+        <p>Choose another explanation in the middle of a walkthrough and nothing moves. The step tells you which of its evidence supports that explanation, which contradicts it, and which it says nothing about, and what the step left out.</p>
+        <p>Every hypothesis also has its own walkthrough, built from its claims, that ends with what it cannot explain. Move between them and you land on the same evidence.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=intrusion&step=7"><img src="site/img/lens.png" width="1500" height="900" loading="lazy" alt="A walkthrough step read through a second hypothesis: the panel counts cited events that support it, contradict it, or that it does not address."></a></div>
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>When evidence keeps arriving</h3>
+        <p>A connected system can add evidence to an open case. You are told what is new, what is linked to the event you have selected, what bears on your hypothesis, and which conclusions changed. Evidence that moved leaves a dashed outline where it was.</p>
+        <p>The view never moves on its own. Arrows at the edge say how much is new off screen.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=intrusion&live=1"><img src="site/img/live.png" width="1500" height="900" loading="lazy" alt="A timeline with a notice bar: 24 new events, 2 connected to the selection, a new contradiction. New events carry corner marks."></a></div>
+    </div>
+
+    <div class="feature flip">
+      <div>
         <h3>A third dimension where it earns its place</h3>
         <p>In 3D, links arc over the floor instead of crossing every lane between their ends, busy periods rise as a skyline, and evidence gaps stand up as curtains.</p>
         <p>Both views draw from one description of the scene, on a JavaScript engine or a 28 KB WebAssembly one that give identical results.</p>
@@ -149,7 +167,7 @@
     <p style="margin-top:1.2rem">Most timelines will be written by a model working through case data. tempora is forgiving about how a dataset is written and strict about what it reports: one call validates the dataset, builds the page and lists every problem with the path to it.</p>
     <pre class="code" id="template"><code>&lt;div id="app" style="height:100vh"&gt;&lt;/div&gt;
 &lt;script type="module"&gt;
-<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@2ebcc4e546b6dee88779d2d3552546559e8b2810/';
+<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd/';
 <span class="k">const</span> { mount } = <span class="k">await import</span>(BASE + 'src/index.js');
 <span class="k">const</span> dataset = { sources: [], entities: [], events: [] };   // your case
 <span class="k">await</span> mount('#app', dataset);
@@ -172,22 +190,22 @@
 
   <section id="next" aria-labelledby="next-h">
     <h2 id="next-h">What comes next</h2>
-    <p style="margin-top:1.2rem">Version 0.3 is planned, not built. It adds one idea, relevance, and uses it in three places.</p>
+    <p style="margin-top:1.2rem">Version 0.3 added the hypothesis lens, a walkthrough for every hypothesis, and live additions. These are planned for 0.4 and not built.</p>
     <div class="three">
       <div>
-        <h3>A hypothesis lens</h3>
-        <p>Switch hypothesis in the middle of a walkthrough and stay where you are. The step tells you which of its evidence supports that explanation, which contradicts it, and which it says nothing about.</p>
+        <h3>Written cases for each hypothesis</h3>
+        <p>Today a hypothesis walkthrough is generated from its claims. Next, an analyst can write one, and it is checked for one-sidedness: a case that never mentions the evidence against it is flagged.</p>
       </div>
       <div>
-        <h3>A walkthrough for every hypothesis</h3>
-        <p>Each explanation gets its own story, built from its claims, and each one ends with what it cannot explain. Move between stories without losing your place.</p>
+        <h3>Several analysts on one case</h3>
+        <p>“New since you last looked” is kept per browser tab today. It should belong to each reader and survive a reload.</p>
       </div>
       <div>
-        <h3>Live cases</h3>
-        <p>When a connected system adds evidence, you are told what became relevant to your selection and your hypothesis, and what changed a conclusion. The view never moves under you.</p>
+        <h3>One file, no network</h3>
+        <p>A single HTML file with the library, the engine and the case inside it, for evidence that cannot leave a closed network.</p>
       </div>
     </div>
-    <p style="margin-top:1.4rem">The full plan, with what is deferred and what is still uncertain, is in <a href="https://github.com/cablepull/tempora/blob/main/docs/NEXT.md">the project notes</a>.</p>
+    <p style="margin-top:1.4rem">What 0.3 does not do well yet is listed, with the rest of the plan, in <a href="https://github.com/cablepull/tempora/blob/main/docs/NEXT.md">the project notes</a>.</p>
   </section>
 
   <section aria-labelledby="licence-h">

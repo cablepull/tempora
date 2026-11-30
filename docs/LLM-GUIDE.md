@@ -20,7 +20,7 @@ One standalone HTML file. Copy this exactly and change only the title and the da
 <body>
 <div id="app"></div>
 <script type="module">
-const BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@2ebcc4e546b6dee88779d2d3552546559e8b2810/';
+const BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd/';
 const { mount } = await import(BASE + 'src/index.js');
 const dataset = { /* the dataset, as described below */ };
 const { timeline, problems } = await mount('#app', dataset);

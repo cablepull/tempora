@@ -1,12 +1,33 @@
 [
   {
+    "version": "0.3.0",
+    "tag": "v0.3.0",
+    "commit": "17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd",
+    "date": "2026-11-30",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "A hypothesis lens that stays on while you step, a generated walkthrough for every hypothesis, and live additions: append evidence and be told what became relevant and which conclusions changed.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.2.0",
     "tag": "v0.2.0",
     "commit": "2ebcc4e546b6dee88779d2d3552546559e8b2810",
     "date": "2026-11-30",
     "license": "PolyForm Noncommercial 1.0.0",
     "summary": "Selection glow and chain tracing, provenance links, what-would-raise-confidence, pop-out details, clusters, a dataset validator, one-call mount, and a guide for language models.",
-    "examples": ["gaps", "intrusion", "supplychain", "runway", "minimal"]
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
   },
   {
     "version": "0.1.0",
@@ -15,6 +36,11 @@
     "date": "2026-11-28",
     "license": "MIT",
     "summary": "First public version: uncertain time, clock correction, ordering constraints, evidence gaps, competing hypotheses, cited narratives, JavaScript and WebAssembly engines, 2D and 3D.",
-    "examples": ["gaps", "intrusion", "supplychain", "runway"]
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway"
+    ]
   }
 ]
