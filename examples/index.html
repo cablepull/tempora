@@ -1,54 +1,63 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tempora examples</title>
-<style>
-  html,body{margin:0;height:100%;background:#0e1116;color:#d6dde8;font:13px ui-sans-serif,system-ui,sans-serif}
-  body{display:flex;flex-direction:column}
-  header{display:flex;gap:12px;align-items:center;padding:8px 12px;background:#0b0e13;border-bottom:1px solid #1e2530;flex-wrap:wrap}
-  header b{font-size:14px;letter-spacing:.02em}
-  header select{background:#151a22;color:#d6dde8;border:1px solid #2a3342;border-radius:5px;padding:4px 8px;font:inherit}
-  header .note{color:#7c8798}
-  #app{flex:1;min-height:0}
-</style>
+<title>Examples · tempora</title>
+<meta name="description" content="Worked forensic timelines in tempora, each runnable on any published release of the library.">
+<link rel="canonical" href="https://cablepull.github.io/tempora/examples/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site/site.css">
 </head>
 <body>
-<header>
-  <b>tempora</b>
-  <select id="scenario" aria-label="Scenario"></select>
-  <select id="scale" aria-label="Background volume">
-    <option value="1">volume ×1</option><option value="4">volume ×4</option><option value="10">volume ×10</option>
-  </select>
-  <span class="note" id="note">All scenarios are fictional and generated in your browser.</span>
-</header>
-<div id="app"></div>
+<div class="wrap">
+  <nav class="top" aria-label="Site">
+    <a class="name" href="../">tempora</a>
+    <a href="./" aria-current="page">Examples</a>
+    <a href="../#models">For language models</a>
+    <a href="../#releases">Releases</a>
+    <a href="https://github.com/cablepull/tempora">Source</a>
+  </nav>
+
+  <header class="hero" style="padding-bottom:0">
+    <h1 style="font-size:clamp(2.2rem,5.4vw,4.2rem);max-width:18ch">Five cases, on every release.</h1>
+    <p class="lede">Each case has a guided walkthrough. Pick a release to see the library exactly as it was published then: everything loads from the CDN at that release’s commit.</p>
+  </header>
+
+  <section style="padding-top:2rem" aria-label="Releases and examples">
+    <div class="scroll"><table class="matrix" id="matrix"><tbody><tr><td>Loading releases…</td></tr></tbody></table></div>
+  </section>
+
+  <section aria-labelledby="cases-h" style="padding-top:3.5rem">
+    <h2 id="cases-h">The cases</h2>
+    <div class="cases" id="cases"></div>
+    <p class="note">All cases are fictional. The organisations, people, hosts and addresses are invented, and addresses use ranges reserved for documentation.</p>
+  </section>
+
+  <section aria-labelledby="own-h" style="padding-top:3.5rem">
+    <h2 id="own-h">Make your own</h2>
+    <p style="margin-top:1.2rem">Start from the <a href="minimal.json">minimal dataset</a> and the <a href="template.html">page template</a>, or hand a model the <a href="https://github.com/cablepull/tempora/blob/main/docs/LLM-GUIDE.md">guide</a>. For work on the library itself, <a href="dev.html">the development page</a> runs the examples from the source in this repository instead of a release.</p>
+  </section>
+
+  <footer>
+    <p>Copyright © 2026 Mehmet Yilmaz. tempora is a project by <a href="https://cablepull.github.io/">cablepull</a>.</p>
+  </footer>
+</div>
 <script type="module">
-import { Timeline, mountViewer } from '../src/index.js';
-import { scenarios } from './scenarios/index.js';
-
-const $ = (id) => document.getElementById(id);
-const q = new URLSearchParams(location.search);
-for (const s of scenarios) $('scenario').add(new Option(s.name, s.id));
-$('scenario').value = q.get('s') || scenarios[0].id; $('scale').value = q.get('scale') || '1';
-const wasm = fetch('../dist/tempora.wasm').then((r) => r.arrayBuffer()).catch(() => null);
-let viewer = null;
-
-async function load() {
-  const sc = scenarios.find((s) => s.id === $('scenario').value) || scenarios[0];
-  const t0 = performance.now();
-  const ds = sc.build(undefined, Number($('scale').value));
-  const t1 = performance.now();
-  const tl = await Timeline.create(ds, { engine: q.get('engine') || 'auto', wasm: await wasm });
-  if (viewer) viewer.destroy();
-  viewer = mountViewer($('app'), tl, { mode: q.get('mode') || '2d' });
-  $('note').textContent = `Fictional scenario · ${ds.events.length.toLocaleString()} events generated in ${Math.round(t1 - t0)} ms, indexed in ${Math.round(performance.now() - t1)} ms`;
-  window.tempora = { tl, viewer };
-  if (q.get('step')) viewer.go(Number(q.get('step')));
-}
-$('scenario').onchange = load; $('scale').onchange = load;
-load();
+import { renderReleases } from '../site/site.js';
+try {
+  const { releases, catalogue } = await renderReleases(document.getElementById('matrix'), '../');
+  const latest = releases[0], box = document.getElementById('cases');
+  for (const id of latest.examples) {
+    const c = catalogue[id], d = document.createElement('div');
+    const h = document.createElement('h3'), a = document.createElement('a'); a.href = `view.html?v=${latest.version}&s=${id}`; a.textContent = c.name; h.append(a);
+    const p = document.createElement('p'); p.textContent = c.blurb;
+    const m = document.createElement('p'); m.className = 'meta'; m.textContent = `${c.kind}. ${c.events}.`;
+    d.append(h, p, m); box.append(d);
+  }
+} catch { document.getElementById('matrix').innerHTML = '<tbody><tr><td>The release list could not be loaded.</td></tr></tbody>'; }
 </script>
 </body>
 </html>

@@ -70,8 +70,31 @@ the library keeps zero runtime dependencies.
    either way.
 7. Check `https://cdn.jsdelivr.net/gh/cablepull/tempora@vX.Y.Z/src/index.js` loads.
 
-## Hosting the examples
+## The project site
 
-`examples/index.html` uses relative paths, so GitHub Pages can serve the repository root as is:
-Settings, Pages, deploy from branch `main`, folder `/`. The examples are then at
-`https://cablepull.github.io/tempora/examples/`.
+The site is the repository itself, served by GitHub Pages from the root of `main`
+(Settings, Pages, "Deploy from a branch", branch `main`, folder `/`). `.nojekyll` makes Pages
+serve files as they are.
+
+| File | Role |
+|---|---|
+| `index.html` | home page, with a live example in the hero |
+| `examples/index.html` | releases-by-examples matrix |
+| `examples/view.html` | runs one example on one release: `?v=0.2.0&s=gaps` (also `&step=`, `&mode=3d`, `&embed=1`) |
+| `examples/dev.html` | runs the examples from the source in the working tree, for development |
+| `site/releases.json` | the list of releases: version, tag, commit, licence, which examples it has |
+| `site/examples.json` | names and descriptions of the examples |
+
+`examples/view.html` loads the library, the WASM engine and the scenario from jsDelivr at the
+release's **commit**, so a published example can never change. To add a release, add one entry at
+the top of `site/releases.json`.
+
+### Tags and GitHub releases
+
+Run the "Publish releases from the manifest" workflow from the Actions tab. It creates any tag and
+GitHub release listed in `site/releases.json` that does not exist yet, pointing at the listed
+commit. It only runs when started by hand.
+
+## Hosting the examples elsewhere
+
+Every page uses relative paths, so any static host can serve a checkout of the repository.

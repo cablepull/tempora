@@ -10,4 +10,4 @@ http.createServer((req, res) => {
     if (err) { res.writeHead(404); res.end('not found'); return; }
     res.writeHead(200, { 'content-type': mime[path.extname(p)] || 'text/html' }); res.end(data);
   });
-}).listen(port, () => console.log(`tempora examples: http://localhost:${port}/examples/`));
+}).listen(port, () => console.log(`tempora site: http://localhost:${port}/   examples from source: http://localhost:${port}/examples/dev.html`));

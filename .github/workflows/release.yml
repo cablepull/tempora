@@ -1,0 +1,27 @@
+# Creates the git tags and GitHub releases listed in site/releases.json that do not exist yet.
+# Run it by hand from the Actions tab: nothing is published without someone pressing the button.
+name: Publish releases from the manifest
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create missing tags and releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -c '.[]' site/releases.json | while read -r rel; do
+            tag=$(jq -r .tag <<<"$rel"); commit=$(jq -r .commit <<<"$rel")
+            version=$(jq -r .version <<<"$rel"); summary=$(jq -r .summary <<<"$rel"); license=$(jq -r .license <<<"$rel")
+            if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already published"; continue; fi
+            git cat-file -e "$commit^{commit}"
+            gh release create "$tag" --target "$commit" --title "tempora $version" \
+              --notes "$summary"$'\n\n'"Licence: $license"$'\n\n'"CDN: https://cdn.jsdelivr.net/gh/${{ github.repository }}@$tag/src/index.js"
+          done

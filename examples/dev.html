@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tempora examples</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e1116;color:#d6dde8;font:13px ui-sans-serif,system-ui,sans-serif}
+  body{display:flex;flex-direction:column}
+  header{display:flex;gap:12px;align-items:center;padding:8px 12px;background:#0b0e13;border-bottom:1px solid #1e2530;flex-wrap:wrap}
+  header b{font-size:14px;letter-spacing:.02em}
+  header select{background:#151a22;color:#d6dde8;border:1px solid #2a3342;border-radius:5px;padding:4px 8px;font:inherit}
+  header .note{color:#7c8798}
+  #app{flex:1;min-height:0}
+</style>
+</head>
+<body>
+<header>
+  <b>tempora</b>
+  <select id="scenario" aria-label="Scenario"></select>
+  <select id="scale" aria-label="Background volume">
+    <option value="1">volume ×1</option><option value="4">volume ×4</option><option value="10">volume ×10</option>
+  </select>
+  <span class="note" id="note">All scenarios are fictional and generated in your browser.</span>
+</header>
+<div id="app"></div>
+<script type="module">
+import { Timeline, mountViewer } from '../src/index.js';
+import { scenarios } from './scenarios/index.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+for (const s of scenarios) $('scenario').add(new Option(s.name, s.id));
+$('scenario').value = q.get('s') || scenarios[0].id; $('scale').value = q.get('scale') || '1';
+const wasm = fetch('../dist/tempora.wasm').then((r) => r.arrayBuffer()).catch(() => null);
+let viewer = null;
+
+async function load() {
+  const sc = scenarios.find((s) => s.id === $('scenario').value) || scenarios[0];
+  const t0 = performance.now();
+  const ds = sc.build(undefined, Number($('scale').value));
+  const t1 = performance.now();
+  const tl = await Timeline.create(ds, { engine: q.get('engine') || 'auto', wasm: await wasm });
+  if (viewer) viewer.destroy();
+  viewer = mountViewer($('app'), tl, { mode: q.get('mode') || '2d' });
+  $('note').textContent = `Fictional scenario · ${ds.events.length.toLocaleString()} events generated in ${Math.round(t1 - t0)} ms, indexed in ${Math.round(performance.now() - t1)} ms`;
+  window.tempora = { tl, viewer };
+  if (q.get('step')) viewer.go(Number(q.get('step')));
+}
+$('scenario').onchange = load; $('scale').onchange = load;
+load();
+</script>
+</body>
+</html>

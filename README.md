@@ -1,5 +1,7 @@
 # tempora
 
+**Project site and live examples: https://cablepull.github.io/tempora/**
+
 A forensic timeline library. It graphs highly complex sequences of events and walks a reader
 through a narrative about them, while keeping evidence and claims visibly apart.
 
@@ -46,7 +48,7 @@ report: one `mount` call lists every problem with the path to it.
 ## Run the examples
 
 ```
-npm run serve        # then open http://localhost:8080/examples/
+npm run serve        # then open http://localhost:8080/ (site) or /examples/dev.html (examples from source)
 npm test             # 51 tests, including JS/WASM parity on every scenario
 npm run bench        # engine benchmark
 npm run build:wasm   # needs Rust with the wasm32-unknown-unknown target

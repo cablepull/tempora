@@ -1,0 +1,88 @@
+/* tempora project site. The page is the desk and the report: cool paper, ink, plain type.
+   The viewer is the instrument: dark, inset, the only saturated colour on the page. */
+:root {
+  --paper: #e4e9ef; --sheet: #f3f6f9; --ink: #0f1620; --muted: #4f5b6b; --line: #c2ccd8;
+  --instrument: #0e1116; --gold: #9a6b05; --gold-lit: #ffd166; --gap: #c0362e; --teal: #0b7a5e;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  --text: "Newsreader", Georgia, serif;
+  --pad: clamp(1.1rem, 4vw, 3rem); --measure: 38rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--text); font-size: 1.125rem; line-height: 1.6; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 800; letter-spacing: -0.025em; line-height: 1.04; margin: 0; }
+h1 { font-size: clamp(2.5rem, 6.2vw, 5rem); max-width: 15ch; }
+h2 { font-size: clamp(1.8rem, 3.6vw, 2.9rem); max-width: 20ch; }
+h3 { font-size: 1.25rem; letter-spacing: -0.01em; line-height: 1.2; }
+p { margin: 0 0 1em; max-width: var(--measure); }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.82em; }
+.wrap { max-width: 82rem; margin: 0 auto; padding: 0 var(--pad); }
+
+.top { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; align-items: baseline; padding: 1.2rem 0; font-family: var(--display); font-weight: 700; }
+.top .name { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; margin-right: auto; }
+.top a { font-size: 0.95rem; }
+
+.hero { padding: clamp(1.5rem, 4vw, 3rem) 0 2rem; }
+.hero .lede { font-size: clamp(1.15rem, 1.7vw, 1.4rem); max-width: 34rem; margin-top: 1.4rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem 1.4rem; align-items: center; margin-top: 1.6rem; font-family: var(--display); font-weight: 700; }
+.btn { display: inline-block; background: var(--ink); color: var(--sheet); padding: 0.7rem 1.15rem; border-radius: 3px; text-decoration: none; }
+.btn:hover { background: #26303d; }
+
+/* The specimen: one annotated strip that teaches the visual language. */
+.specimen { margin: clamp(2rem, 5vw, 3.5rem) 0 0; overflow-x: auto; }
+.specimen svg { display: block; min-width: 880px; width: 100%; height: auto; }
+.specimen text { font-family: var(--text); font-size: 15px; fill: var(--ink); }
+.specimen .lane { font-family: var(--display); font-weight: 700; font-size: 13px; fill: var(--muted); }
+
+.instrument { background: var(--instrument); border-radius: 6px; overflow: hidden; position: relative; box-shadow: 0 30px 60px -40px #0f1620; }
+.instrument iframe { display: block; width: 100%; height: min(78vh, 760px); border: 0; }
+.instrument .guard { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 1.6rem; background: linear-gradient(#0e111600 55%, #0e1116d9); border: 0; width: 100%; cursor: pointer; font: inherit; }
+.instrument .guard span { font-family: var(--display); font-weight: 700; background: var(--gold-lit); color: #1b1300; padding: 0.6rem 1.1rem; border-radius: 3px; }
+.instrument.live .guard { display: none; }
+.caption { font-size: 0.95rem; color: var(--muted); margin-top: 0.7rem; max-width: 46rem; }
+
+section { padding: clamp(3rem, 8vw, 6.5rem) 0 0; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0; margin-top: 2rem; border-top: 2px solid var(--ink); }
+.three > div { padding: 1.2rem 1.4rem 0.4rem 0; }
+.three > div + div { border-left: 1px solid var(--line); padding-left: 1.4rem; }
+.three p { font-size: 1.02rem; }
+@media (max-width: 47rem) { .three > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); } }
+
+.feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: clamp(1.2rem, 4vw, 3.5rem); align-items: start; margin-top: clamp(2.5rem, 6vw, 4.5rem); }
+.feature.flip { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); }
+.feature.flip .shot { order: -1; }
+.feature p { font-size: 1.05rem; }
+.shot { background: var(--instrument); border-radius: 6px; overflow: hidden; }
+.shot img { display: block; width: 100%; height: auto; }
+.shot a { display: block; }
+@media (max-width: 56rem) { .feature, .feature.flip { grid-template-columns: 1fr; } .feature.flip .shot { order: 0; } }
+
+pre.code { background: var(--instrument); color: #d6dde8; padding: 1.1rem 1.25rem; border-radius: 6px; overflow-x: auto; line-height: 1.55; margin: 1.2rem 0; max-width: 54rem; }
+pre.code .k { color: var(--gold-lit); }
+.copy { font-family: var(--display); font-weight: 700; font-size: 0.9rem; background: none; border: 1px solid var(--ink); border-radius: 3px; padding: 0.35rem 0.7rem; cursor: pointer; color: var(--ink); }
+.copy:hover { background: var(--ink); color: var(--sheet); }
+.links { list-style: none; padding: 0; margin: 1.2rem 0 0; max-width: 46rem; }
+.links li { padding: 0.55rem 0; border-top: 1px solid var(--line); }
+.links li:last-child { border-bottom: 1px solid var(--line); }
+.links b { font-family: var(--display); }
+
+/* Releases by examples. A real matrix: rows are releases, columns are cases. */
+.matrix { width: 100%; border-collapse: collapse; margin-top: 2rem; font-size: 1rem; }
+.matrix th, .matrix td { text-align: left; vertical-align: top; padding: 0.9rem 1rem 0.9rem 0; border-top: 1px solid var(--line); }
+.matrix thead th { font-family: var(--display); font-weight: 700; border-top: 2px solid var(--ink); font-size: 0.95rem; }
+.matrix tbody th { font-family: var(--display); font-weight: 800; font-size: 1.5rem; letter-spacing: -0.02em; white-space: nowrap; }
+.matrix small { display: block; font-family: var(--text); font-weight: 400; font-size: 0.9rem; color: var(--muted); letter-spacing: 0; white-space: normal; max-width: 16rem; margin-top: 0.3rem; }
+.matrix .none { color: var(--muted); }
+.scroll { overflow-x: auto; }
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 2.2rem; margin-top: 2.5rem; }
+.cases > div { border-top: 1px solid var(--line); padding: 1rem 0 0.6rem; }
+.cases p { font-size: 1rem; margin-bottom: 0.5em; }
+.cases .meta { color: var(--muted); font-size: 0.92rem; }
+
+.note { border-left: 4px solid var(--gap); padding: 0.1rem 0 0.1rem 1rem; margin-top: 1.6rem; max-width: 46rem; font-size: 1rem; }
+footer { margin-top: clamp(3.5rem, 9vw, 7rem); padding: 1.6rem 0 2.6rem; border-top: 2px solid var(--ink); font-size: 0.95rem; color: var(--muted); }
+footer p { max-width: 52rem; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }

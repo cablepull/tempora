@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tempora: forensic timelines that show what the evidence does not say</title>
+<meta name="description" content="tempora is a timeline library for investigations. It keeps what was recorded, what was corrected and what was concluded apart, draws evidence gaps, and checks every narrative step against its citations.">
+<link rel="canonical" href="https://cablepull.github.io/tempora/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cablepull.github.io/tempora/">
+<meta property="og:title" content="tempora: forensic timelines">
+<meta property="og:description" content="A timeline library for investigations: uncertain clocks, evidence gaps, provenance, competing hypotheses and narratives that must cite their evidence.">
+<meta property="og:image" content="https://cablepull.github.io/tempora/site/img/gaps.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="Site">
+    <a class="name" href="./">tempora</a>
+    <a href="examples/">Examples</a>
+    <a href="#models">For language models</a>
+    <a href="#releases">Releases</a>
+    <a href="https://github.com/cablepull/tempora">Source</a>
+  </nav>
+
+  <header class="hero">
+    <h1>See what the evidence says, and what it doesn’t.</h1>
+    <p class="lede">tempora is a timeline library for investigations. It keeps what was recorded, what was corrected and what was concluded visibly apart, and it draws the gaps instead of leaving them blank.</p>
+    <div class="actions">
+      <a class="btn" href="examples/view.html?s=gaps">Open an example</a>
+      <a href="https://github.com/cablepull/tempora/blob/main/docs/LLM-GUIDE.md">Read the guide</a>
+      <a href="https://github.com/cablepull/tempora">Source on GitHub</a>
+    </div>
+
+    <figure class="specimen" aria-label="How to read a tempora timeline">
+      <svg viewBox="0 0 1200 290" role="img" aria-labelledby="spec-title spec-desc">
+        <title id="spec-title">The visual language of a tempora timeline</title>
+        <desc id="spec-desc">Two lanes. On the first: a solid dot for a recorded event, a bar for an event whose time is uncertain, a hatched band where no evidence exists, and a crossed dot for a timestamp that contradicts another. On the second: a hollow diamond for an inferred event, joined by gold lines to the two records it rests on.</desc>
+        <defs>
+          <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" stroke="#c0362e" stroke-width="2"/></pattern>
+        </defs>
+        <text class="lane" x="0" y="124">file server</text>
+        <text class="lane" x="0" y="214">inferred</text>
+        <line x1="110" y1="120" x2="1190" y2="120" stroke="#c2ccd8" stroke-width="2"/>
+        <line x1="110" y1="210" x2="1190" y2="210" stroke="#c2ccd8" stroke-width="2"/>
+
+        <circle cx="180" cy="120" r="8" fill="#0f1620"/>
+        <line x1="180" y1="104" x2="180" y2="62" stroke="#0f1620"/>
+        <text x="150" y="52">An artifact recorded this.</text>
+
+        <rect x="360" y="111" width="120" height="18" fill="#0f1620" fill-opacity="0.16" stroke="#0f1620"/>
+        <circle cx="420" cy="120" r="8" fill="#0f1620"/>
+        <line x1="420" y1="104" x2="420" y2="30" stroke="#0f1620"/>
+        <text x="392" y="22">Its clock could be off by this much.</text>
+
+        <rect x="560" y="96" width="210" height="48" fill="url(#hatch)" fill-opacity="0.75"/>
+        <rect x="560" y="96" width="210" height="48" fill="none" stroke="#c0362e"/>
+        <line x1="665" y1="96" x2="665" y2="62" stroke="#c0362e"/>
+        <text x="596" y="52" fill="#c0362e" style="fill:#c0362e">No evidence here. That is not “nothing happened”.</text>
+
+        <circle cx="520" cy="120" r="8" fill="#0f1620"/>
+        <circle cx="820" cy="120" r="8" fill="#0f1620"/>
+        <path d="M520 120 C520 185 640 150 665 198" fill="none" stroke="#b8860b" stroke-width="4"/>
+        <path d="M820 120 C820 185 700 150 677 198" fill="none" stroke="#b8860b" stroke-width="4"/>
+        <rect x="590" y="202" width="160" height="16" fill="none" stroke="#0f1620" stroke-dasharray="5 4"/>
+        <path d="M670 196 l14 14 l-14 14 l-14 -14 z" fill="#e4e9ef" stroke="#0f1620" stroke-width="2.5"/>
+        <line x1="670" y1="226" x2="670" y2="252" stroke="#0f1620"/>
+        <text x="470" y="270">Nobody saw this. It is inferred, and it rests on those two records.</text>
+
+        <circle cx="1010" cy="120" r="8" fill="#0f1620"/>
+        <path d="M996 106 l28 28 m0 -28 l-28 28" stroke="#c0362e" stroke-width="4"/>
+        <line x1="1010" y1="140" x2="1010" y2="176" stroke="#c0362e"/>
+        <text x="880" y="194" style="fill:#c0362e">This timestamp contradicts another.</text>
+      </svg>
+    </figure>
+  </header>
+</div>
+
+<div class="wrap">
+  <div class="instrument" id="instrument">
+    <iframe src="examples/view.html?v=0.2.0&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
+    <button class="guard" type="button" aria-label="Explore this case"><span>Explore this case</span></button>
+  </div>
+  <p class="caption">A fictional cloud breach, running here from release 0.2.0 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
+</div>
+
+<div class="wrap">
+  <section aria-labelledby="apart">
+    <h2 id="apart">Three things a timeline usually blurs</h2>
+    <div class="three">
+      <div>
+        <h3>What was recorded</h3>
+        <p>Every timestamp is kept exactly as the artifact shows it, with the source, the record and the hash beside it. Nothing is adjusted in place.</p>
+      </div>
+      <div>
+        <h3>What was corrected</h3>
+        <p>Clock error belongs to the source, not the event. A firewall seven hours off is fixed once, visibly, and you can switch the correction off to see what the raw clocks claim.</p>
+      </div>
+      <div>
+        <h3>What was concluded</h3>
+        <p>An inferred event is hollow, says what it rests on, and has no time of its own unless the evidence around it gives one. A story step that cites nothing is flagged.</p>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>Absence is drawn</h3>
+        <p>A cleared log, a stopped sensor, expired retention and a laptop left closed over a weekend are different things. Each gap carries its cause. Red is evidence someone destroyed.</p>
+        <p>Silences nobody declared are found from each source’s own daily rhythm and marked in amber.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=gaps&step=0"><img src="site/img/gaps.png" width="1500" height="900" loading="lazy" alt="A timeline with one lane per evidence source. Hatched bands mark where each source has no data."></a></div>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <h3>Select an event and see what it rests on</h3>
+        <p>The gold lines are provenance: from an inferred event to the records that support it. They are always there, and they light up when you select either end.</p>
+        <p>The details open in a panel you can move and resize while the timeline stays live behind it.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=gaps&step=2"><img src="site/img/provenance.png" width="1500" height="900" loading="lazy" alt="A selected inferred event with glowing gold lines to three supporting records, and a floating details panel."></a></div>
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>Follow the chain, and lose the rest</h3>
+        <p>Trace a selection back to its root and forward to its effects. Everything on the path glows; everything else steps back, and the panel says how each event is related.</p>
+        <p>Competing hypotheses sit over the same evidence, each with what supports it and what contradicts it.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=intrusion"><img src="site/img/trace.png" width="1500" height="900" loading="lazy" alt="A causal chain traced across many lanes in white, from a phishing mail to a data transfer, with unrelated activity dimmed."></a></div>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <h3>A third dimension where it earns its place</h3>
+        <p>In 3D, links arc over the floor instead of crossing every lane between their ends, busy periods rise as a skyline, and evidence gaps stand up as curtains.</p>
+        <p>Both views draw from one description of the scene, on a JavaScript engine or a 28 KB WebAssembly one that give identical results.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=gaps&step=6&mode=3d"><img src="site/img/three-d.png" width="1500" height="900" loading="lazy" alt="A three-dimensional view: lanes receding in depth, red translucent curtains over evidence gaps, and arcs joining related events."></a></div>
+    </div>
+  </section>
+
+  <section id="models" aria-labelledby="models-h">
+    <h2 id="models-h">Built so a language model can drive it</h2>
+    <p style="margin-top:1.2rem">Most timelines will be written by a model working through case data. tempora is forgiving about how a dataset is written and strict about what it reports: one call validates the dataset, builds the page and lists every problem with the path to it.</p>
+    <pre class="code" id="template"><code>&lt;div id="app" style="height:100vh"&gt;&lt;/div&gt;
+&lt;script type="module"&gt;
+<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@2ebcc4e546b6dee88779d2d3552546559e8b2810/';
+<span class="k">const</span> { mount } = <span class="k">await import</span>(BASE + 'src/index.js');
+<span class="k">const</span> dataset = { sources: [], entities: [], events: [] };   // your case
+<span class="k">await</span> mount('#app', dataset);
+&lt;/script&gt;</code></pre>
+    <button class="copy" type="button" data-copy="template">Copy</button>
+    <ul class="links">
+      <li><a href="https://github.com/cablepull/tempora/blob/main/docs/LLM-GUIDE.md"><b>Guide for language models</b></a>. One page: the template, every field, what to do when data is missing, and a complete example.</li>
+      <li><a href="docs/dataset.schema.json"><b>Dataset schema</b></a>. JSON Schema with every allowed value.</li>
+      <li><a href="examples/view.html?s=minimal"><b>Minimal example</b></a>. Eight events that use every part of the format. <a href="examples/minimal.json">The data</a>.</li>
+      <li><a href="llms.txt"><b>llms.txt</b></a>. The index a model should read first.</li>
+    </ul>
+  </section>
+
+  <section id="releases" aria-labelledby="releases-h">
+    <h2 id="releases-h">Releases, and the examples that run on each</h2>
+    <p style="margin-top:1.2rem">Each link runs the library exactly as that release published it. The code, the engine and the case all load from the CDN at the release’s commit, so an example cannot change underneath you.</p>
+    <div class="scroll"><table class="matrix" id="matrix"><tbody><tr><td>Loading releases…</td></tr></tbody></table></div>
+    <p class="note">All cases are fictional. The organisations, people, hosts and addresses are invented, and addresses use ranges reserved for documentation.</p>
+  </section>
+
+  <section aria-labelledby="licence-h">
+    <h2 id="licence-h">Licence</h2>
+    <p style="margin-top:1.2rem">From 0.2.0, tempora is source-available under the PolyForm Noncommercial License 1.0.0. It is free for personal, research and educational use, and for charitable, public-safety and government organisations. Commercial use needs a licence from the copyright holder; ask by opening an issue on the <a href="https://github.com/cablepull/tempora">repository</a>.</p>
+    <p>Release 0.1.0 was published under the MIT licence and remains available under it.</p>
+  </section>
+
+  <footer>
+    <p>Copyright © 2026 Mehmet Yilmaz. tempora is a project by <a href="https://cablepull.github.io/">cablepull</a>.</p>
+  </footer>
+</div>
+
+<script type="module">
+import { renderReleases } from './site/site.js';
+renderReleases(document.getElementById('matrix')).catch(() => { document.getElementById('matrix').innerHTML = '<tbody><tr><td>The release list could not be loaded. See <a href="examples/">the examples page</a>.</td></tr></tbody>'; });
+
+// The live timeline takes over the scroll wheel, so it stays inert until asked for.
+const inst = document.getElementById('instrument');
+inst.querySelector('.guard').addEventListener('click', () => { inst.classList.add('live'); inst.querySelector('iframe').focus(); });
+
+for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; }
+  catch { b.textContent = 'Select the text to copy'; }
+});
+</script>
+</body>
+</html>

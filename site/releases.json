@@ -1,0 +1,20 @@
+[
+  {
+    "version": "0.2.0",
+    "tag": "v0.2.0",
+    "commit": "2ebcc4e546b6dee88779d2d3552546559e8b2810",
+    "date": "2026-11-30",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "Selection glow and chain tracing, provenance links, what-would-raise-confidence, pop-out details, clusters, a dataset validator, one-call mount, and a guide for language models.",
+    "examples": ["gaps", "intrusion", "supplychain", "runway", "minimal"]
+  },
+  {
+    "version": "0.1.0",
+    "tag": "v0.1.0",
+    "commit": "e87b4975014d5d2361740a458a6fda2e3865af53",
+    "date": "2026-11-28",
+    "license": "MIT",
+    "summary": "First public version: uncertain time, clock correction, ordering constraints, evidence gaps, competing hypotheses, cited narratives, JavaScript and WebAssembly engines, 2D and 3D.",
+    "examples": ["gaps", "intrusion", "supplychain", "runway"]
+  }
+]

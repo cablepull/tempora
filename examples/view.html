@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tempora example</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1116; color: #d6dde8; font: 13px ui-sans-serif, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px 12px; align-items: center; padding: 8px 12px; background: #0b0e13; border-bottom: 1px solid #1e2530; flex-wrap: wrap; }
+  header a { color: #a9b4c6; }
+  header a:hover { color: #fff; }
+  header b { font-size: 14px; }
+  header select { background: #151a22; color: #d6dde8; border: 1px solid #2a3342; border-radius: 5px; padding: 4px 8px; font: inherit; max-width: 100%; }
+  header .note { color: #8693a5; }
+  body.embed header { display: none; }
+  #app { flex: 1; min-height: 0; }
+  #msg { padding: 24px; white-space: pre-wrap; color: #a9b4c6; }
+  #msg.err { color: #f0524f; }
+</style>
+</head>
+<body>
+<header>
+  <a href="./">All examples</a>
+  <b>tempora</b>
+  <select id="example" aria-label="Example"></select>
+  <select id="release" aria-label="Library release"></select>
+  <select id="scale" aria-label="Background volume">
+    <option value="1">volume ×1</option><option value="4">volume ×4</option><option value="10">volume ×10</option>
+  </select>
+  <span class="note" id="note"></span>
+</header>
+<div id="app"><div id="msg">Loading the library from the CDN…</div></div>
+<script type="module">
+// Every example on this page runs the library exactly as a given release published it: the code,
+// the WASM engine and the scenario all come from the CDN at that release's commit.
+//   ?v=0.2.0&s=gaps    release and example
+//   &step=3            open at a walkthrough step      &mode=3d    start in 3D
+//   &embed=1           hide this header (used by the project home page)
+const CDN = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@';
+const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+const say = (text, err) => { $('app').innerHTML = '<div id="msg"></div>'; $('msg').textContent = text; if (err) $('msg').className = 'err'; };
+if (q.get('embed')) document.body.classList.add('embed');
+let viewer = null;
+
+try {
+  const [releases, catalogue] = await Promise.all([fetch('../site/releases.json').then((r) => r.json()), fetch('../site/examples.json').then((r) => r.json())]);
+  const rel = releases.find((r) => r.version === q.get('v')) || releases[0];
+  const id = rel.examples.includes(q.get('s')) ? q.get('s') : rel.examples[0];
+  for (const r of releases) $('release').add(new Option(`library ${r.version}`, r.version, false, r === rel));
+  for (const e of rel.examples) $('example').add(new Option(`${catalogue[e].kind}: ${catalogue[e].name}`, e, false, e === id));
+  const go = (patch) => { const n = new URLSearchParams(location.search); for (const [k, v] of Object.entries(patch)) n.set(k, v); n.delete('step'); location.search = n; };
+  $('release').onchange = () => go({ v: $('release').value });
+  $('example').onchange = () => go({ s: $('example').value });
+  $('scale').value = ['1', '4', '10'].includes(q.get('scale')) ? q.get('scale') : '1';
+  $('scale').onchange = () => go({ scale: $('scale').value });
+  if (id === 'minimal') $('scale').hidden = true;
+
+  const BASE = CDN + rel.commit + '/';
+  const lib = await import(BASE + 'src/index.js');
+  let dataset;
+  const t0 = performance.now();
+  if (id === 'minimal') dataset = await fetch(BASE + 'examples/minimal.json').then((r) => r.json());
+  else {
+    const { scenarios } = await import(BASE + 'examples/scenarios/index.js');
+    dataset = scenarios.find((s) => s.id === id).build(undefined, Number($('scale').value));
+  }
+  // The WASM engine is optional: if it cannot load, the JavaScript engine gives identical results.
+  const wasm = await fetch(BASE + 'dist/tempora.wasm').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+  const tl = await lib.Timeline.create(dataset, { engine: 'auto', wasm });
+  viewer = lib.mountViewer($('app'), tl, { mode: q.get('mode') === '3d' ? '3d' : '2d' });
+  $('note').textContent = `${dataset.events.length.toLocaleString()} events · ${rel.license} · commit ${rel.commit.slice(0, 7)} · built in ${Math.round(performance.now() - t0)} ms · arrow keys step through the walkthrough`;
+  document.title = `${catalogue[id].name} · tempora ${rel.version}`;
+  if (q.get('step') != null) viewer.go(Number(q.get('step')));
+  window.tempora = { tl, viewer, release: rel };
+} catch (e) {
+  say('This example could not start.\n\n' + (e && e.message || e) + '\n\nIt needs network access to cdn.jsdelivr.net to load the library.', true);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "gaps": { "name": "Reading the holes", "kind": "Cloud breach", "events": "58 thousand events, 9 days",
+    "blurb": "Fourteen stretches of missing evidence across nineteen sources: some destroyed, some lost to ordinary operations, two that nobody declared." },
+  "intrusion": { "name": "Eighteen days to ransomware", "kind": "Enterprise intrusion", "events": "120 thousand events, 18 days",
+    "blurb": "A firewall stamped seven hours off, a cleared log, a timestomped file, and a first hypothesis that turns out to be wrong." },
+  "supplychain": { "name": "A release that does not match its tag", "kind": "Software supply chain", "events": "82 thousand events, 5 months",
+    "blurb": "A patient contributor, a forged commit date, a poisoned build cache, and a downstream company that only noticed a slowdown." },
+  "runway": { "name": "Twelve metres", "kind": "Aviation occurrence", "events": "51 thousand events, 4 days down to a tenth of a second",
+    "blurb": "Recorders with no shared clock, 8 Hz flight data beside witness memory, and three explanations that are all partly right." },
+  "minimal": { "name": "A phishing download", "kind": "Minimal example", "events": "8 events",
+    "blurb": "The smallest dataset that uses every part of the format. Start here when writing your own." }
+}
