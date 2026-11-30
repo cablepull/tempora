@@ -266,7 +266,7 @@ the dataset changes.
 const { timeline } = await mount('#app', dataset);
 
 const summary = timeline.append({
-  events: [{ id: 'e9', t: '2026-04-07T10:02:11Z', source: 'edr', entity: 'ws7', kind: 'process', label: 'rclone.exe started', severity: 4 }],
+  events: [{ id: 'e9', t: '2026-04-07T10:02:11Z', source: 'edr', entity: 'ws7', kind: 'proc.start', label: 'rclone.exe started', sev: 4 }],
   edges:  [{ from: 'e5', to: 'e9', type: 'causal' }],
   claims: [{ hypothesis: 'H1', event: 'e9', stance: 'support', weight: 2, note: 'exfiltration tool' }],
 });

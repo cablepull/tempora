@@ -100,7 +100,7 @@ test('append adds, revises and withdraws, and reports what changed', async () =>
   const n = tl.store.n, first = ds.events.find((e) => e.id && e.t), h = ds.hypotheses[0].id;
   tl.select(tl.store.eventIds.get(first.id));
   const view = { ...tl.view };
-  const r = tl.append({ events: [{ id: 'zz1', t: first.t, source: first.source, entity: first.entity, kind: first.kind, label: 'late arrival', severity: 3 }],
+  const r = tl.append({ events: [{ id: 'zz1', t: first.t, source: first.source, entity: first.entity, kind: first.kind, label: 'late arrival', sev: 3 }],
     edges: [{ from: first.id, to: 'zz1', type: 'causal' }], claims: [{ hypothesis: h, event: 'zz1', stance: 'contradict', weight: 2, note: 'test' }] }, { now: 5 });
   assert.equal(r.added, 1); assert.deepEqual(r.addedIds, ['zz1']);
   assert.equal(tl.store.n, n + 1);
