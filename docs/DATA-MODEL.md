@@ -25,6 +25,9 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
     key,                                 // always drawn individually (default: sev >= 4)
     observed,                            // false = inferred
     confidence, basis,                   // for inferred events
+    derivedFrom,                         // ids of the events this one rests on (provenance links)
+    wouldConfirm,                        // [{ what, where, status }] evidence that would raise confidence;
+                                         //   status: open | requested | obtained | unavailable
     uncertaintyUs,                       // extra per-event uncertainty (human recollection)
     learnedAt,                           // when the investigation obtained it (as-of replay)
     artifact, sha256, raw, note          // provenance, shown in the inspector
@@ -37,7 +40,10 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
   }],
 
   gaps: [{ source, entity, t0, t1, reason,      // declared absence of evidence
-           cause }],                            // 'tamper' | 'outage' | 'retention' | 'offline' | 'not-collected' | 'rollback'
+           cause }],                            // 'tamper' | 'outage' | 'retention' | 'offline' | 'not-collected' | 'rollback' | 'unknown'
+                                                //   omitted = unknown; only an explicit 'tamper' is drawn as destroyed
+
+  clusters: [{ id, name, events, note }],        // named sets of event ids, highlightable as a set
 
   hypotheses: [{
     id, name, summary,
@@ -46,7 +52,7 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
 
   narrative: { steps: [{
     title, text,
-    window: [t0, t1],                    // true time, µs
+    window: [t0, t1],                    // true time; ISO strings or µs
     cites: [eventId],
     hypothesis,                          // hypothesis to show, or null
     asOf,                                // show only evidence known by this time
@@ -56,6 +62,11 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
   }] }
 }
 ```
+
+Check a dataset before building with `validate(dataset)`: it returns every problem at once, each
+with the path to the offending value. `Timeline.create` runs it too and keeps the result in
+`timeline.issues`. A machine-readable version of this format is in `dataset.schema.json`, and a
+compact guide written for language models is in `LLM-GUIDE.md`.
 
 The example generators in `examples/scenarios/` are written in true time and then record each event
 the way its source would have (shifted by its clock error, truncated to its granularity), so the

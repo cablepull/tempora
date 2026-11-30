@@ -42,6 +42,10 @@ export class Canvas2DRenderer {
     const oy = -this.scrollY, F = sc.FLAG;
     const X = (t) => this.x(t);
     this.hits = [];
+    // Focus: when the reader is pointed at a set of events, that set is drawn at full strength
+    // with a glow and everything else is pushed well back, so the split is unmistakable.
+    const fset = sc.focus.set, focus = fset.size > 0, fedges = sc.focus.edges;
+    const BACK = 0.16;
 
     g.fillStyle = th.bg; g.fillRect(0, 0, W, H);
     g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle';
@@ -64,8 +68,8 @@ export class Canvas2DRenderer {
       const xa = Math.max(GUTTER, X(gap.t0)), xb = Math.min(W, X(gap.t1)); if (xb - xa < 1) continue;
       const col = gapColor(th, gap);
       g.save(); g.beginPath(); g.rect(xa, y + 1, xb - xa, LANE - 2); g.clip();
-      g.globalAlpha = 0.13; g.fillStyle = col; g.fillRect(xa, y, xb - xa, LANE);
-      g.globalAlpha = 0.55; g.strokeStyle = col; g.lineWidth = 1; g.beginPath();
+      g.globalAlpha = 0.15; g.fillStyle = col; g.fillRect(xa, y, xb - xa, LANE);
+      g.globalAlpha = 0.65; g.strokeStyle = col; g.lineWidth = 1; g.beginPath();
       for (let hx = xa - LANE; hx < xb; hx += 7) { g.moveTo(hx, y + LANE); g.lineTo(hx + LANE, y); }
       g.stroke(); g.restore();
       if (xb - xa > 70) {                               // name the source: other sources may still cover this lane
@@ -83,10 +87,10 @@ export class Canvas2DRenderer {
       const y = ly[L] + oy; if (y > H || y + LANE < AXIS) continue;
       for (let b = 0, p = L * sc.bins; b < sc.bins; b++, p++) {
         const v = total[p]; if (!v) continue;
-        const h = Math.max(1.5, (Math.log(v + 1) / logMax) * (LANE - 6));
-        g.fillStyle = th.sev[peak[p]]; g.globalAlpha = peak[p] >= 3 ? 0.95 : 0.6;
+        const h = Math.max(2, (Math.log(v + 1) / logMax) * (LANE - 6));
+        g.fillStyle = th.sev[peak[p]]; g.globalAlpha = (peak[p] >= 3 ? 1 : 0.8) * (focus ? 0.3 : 1);
         g.fillRect(GUTTER + b * bw, y + LANE - 2 - h, Math.max(1, bw - 1), h);
-        if (inferred[p]) { g.globalAlpha = 1; g.fillStyle = th.bg; g.fillRect(GUTTER + b * bw, y + LANE - 2 - h, Math.max(1, bw - 1), Math.max(1, h * inferred[p] / v) ); }
+        if (inferred[p]) { g.globalAlpha = 1; g.fillStyle = th.bg; g.fillRect(GUTTER + b * bw, y + LANE - 2 - h, Math.max(1, bw - 1), Math.max(1, h * inferred[p] / v)); }
       }
       g.globalAlpha = 1;
     }
@@ -96,35 +100,51 @@ export class Canvas2DRenderer {
     const rowH = (LANE - 8) / sc.maxRows;
     for (let k = 0; k < sc.marks.length; k++) { const i = sc.marks[k]; pos.set(i, [X((s.tMin[i] + s.tMax[i]) / 2), ly[sc.lane[i]] + oy + 4 + rowH * (sc.rows[k] + 0.5)]); }
     for (const i of sc.pins) pos.set(i, [X((s.tMin[i] + s.tMax[i]) / 2), ly[sc.lane[i]] + oy + 7]);
-    const focus = sc.cited.size > 0;
+    const at = (i) => pos.get(i) || [X((s.tMin[i] + s.tMax[i]) / 2), ly[sc.lane[i]] + oy + LANE / 2];
 
-    // edges
-    for (const e of sc.edges) {
-      const a = pos.get(e.a) || [X((s.tMin[e.a] + s.tMax[e.a]) / 2), ly[sc.lane[e.a]] + oy + LANE / 2];
-      const b = pos.get(e.b) || [X((s.tMin[e.b] + s.tMax[e.b]) / 2), ly[sc.lane[e.b]] + oy + LANE / 2];
-      const hot = (sc.cited.has(e.a) && sc.cited.has(e.b)) || sc.selected === e.a || sc.selected === e.b;
-      g.strokeStyle = e.violated ? th.conflict : th.edge; g.globalAlpha = hot ? 0.95 : focus ? 0.15 : 0.4; g.lineWidth = hot ? 1.6 : 1;
-      g.setLineDash(e.type === 'causal' ? [] : e.type === 'before' ? [6, 4] : [1.5, 3]);
-      const mx = (a[0] + b[0]) / 2;
-      g.beginPath(); g.moveTo(a[0], a[1]); g.bezierCurveTo(mx, a[1], mx, b[1], b[0], b[1]); g.stroke();
-      if (e.type !== 'correlated') {
-        const ang = Math.atan2(b[1] - a[1], Math.max(8, b[0] - mx)); g.setLineDash([]);
-        g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] - 7 * Math.cos(ang - 0.4), b[1] - 7 * Math.sin(ang - 0.4));
-        g.moveTo(b[0], b[1]); g.lineTo(b[0] - 7 * Math.cos(ang + 0.4), b[1] - 7 * Math.sin(ang + 0.4)); g.stroke();
-      }
+    // Links. Each is stroked twice: a dark halo first, so the line stays legible over dense lanes
+    // and at wide zoom, then the line itself. Hot links (touching the focus) glow.
+    const curve = (a, b) => { const mx = (a[0] + b[0]) / 2; g.beginPath(); g.moveTo(a[0], a[1]); g.bezierCurveTo(mx, a[1], mx, b[1], b[0], b[1]); g.stroke(); };
+    const arrow = (a, b, size) => {
+      const mx = (a[0] + b[0]) / 2, ang = Math.atan2(b[1] - a[1], Math.max(8, b[0] - mx));
+      g.beginPath(); g.moveTo(b[0] - size * Math.cos(ang - 0.4), b[1] - size * Math.sin(ang - 0.4)); g.lineTo(b[0], b[1]);
+      g.lineTo(b[0] - size * Math.cos(ang + 0.4), b[1] - size * Math.sin(ang + 0.4)); g.stroke();
+    };
+    const link = (a, b, col, dash, hot, head) => {
+      const w = hot ? 2.6 : 1.3, alpha = hot ? 1 : focus ? 0.14 : 0.7;
+      g.setLineDash([]); g.globalAlpha = alpha * 0.9; g.strokeStyle = th.bg; g.lineWidth = w + 3; curve(a, b);
+      g.setLineDash(dash); g.globalAlpha = alpha; g.strokeStyle = col; g.lineWidth = w;
+      if (hot) { g.shadowColor = col; g.shadowBlur = 12; }
+      curve(a, b);
+      if (head) { g.setLineDash([]); arrow(a, b, hot ? 10 : 7); }
+      g.shadowBlur = 0;
+    };
+    const ordered = [...sc.edges].sort((p, q) => fedges.has(p) - fedges.has(q));      // hot links on top
+    for (const e of ordered) {
+      const hot = fedges.has(e);
+      link(at(e.a), at(e.b), e.violated ? th.conflict : hot ? th.hot : th.edge,
+        e.type === 'causal' ? [] : e.type === 'before' ? [6, 4] : [1.5, 3], hot, e.type !== 'correlated');
+    }
+    // Provenance links: from the evidence to the event that rests on it. Always present and
+    // always a different colour from causal links; when the event is in focus they pop.
+    for (const p of [...sc.prov].sort((a, b) => a.hot - b.hot)) {
+      const a = at(p.a), b = at(p.b);
+      if (p.hot) { g.setLineDash([]); g.globalAlpha = 0.35; g.strokeStyle = th.prov; g.lineWidth = 9; g.shadowColor = th.prov; g.shadowBlur = 18; curve(a, b); g.shadowBlur = 0; }
+      link(a, b, th.prov, p.hot ? [] : [2, 4], p.hot, true);
     }
     g.setLineDash([]); g.globalAlpha = 1;
 
     // marks
     const labels = [];
-    const drawMark = (i, cy, pin) => {
+    const drawMark = (i, cy) => {
       const fl = s.flags[i], xa = X(s.tMin[i]), xb = X(s.tMax[i]), xm = (xa + xb) / 2;
-      const col = th.sev[s.sev[i]], cited = sc.cited.has(i), sel = sc.selected === i;
-      const r = fl & F.KEY ? 4.5 : 3.2, hollow = fl & F.INFERRED;
-      g.globalAlpha = focus && !cited && !sel ? 0.3 : 1;
+      const col = th.sev[s.sev[i]], cited = sc.cited.has(i), sel = sc.selected === i, inF = fset.has(i);
+      const r = fl & F.KEY ? 4.5 : 3.2, hollow = fl & F.INFERRED, base = focus && !inF ? BACK : 1;
+      g.globalAlpha = base;
+      if (inF) { g.shadowColor = sel ? th.select : col; g.shadowBlur = sel ? 22 : 14; }
       if (xb - xa > 3) {                                   // uncertainty or duration: draw the interval, not a point
-        g.fillStyle = col; g.globalAlpha *= hollow ? 0.12 : 0.28; g.fillRect(xa, cy - 3, xb - xa, 6);
-        g.globalAlpha = focus && !cited && !sel ? 0.3 : 1; g.strokeStyle = col; g.lineWidth = 1;
+        g.fillStyle = col; g.globalAlpha = base * (hollow ? 0.14 : 0.32); g.fillRect(xa, cy - 3, xb - xa, 6);
+        g.globalAlpha = base; g.strokeStyle = col; g.lineWidth = 1;
         g.setLineDash(fl & (F.INFERRED | F.UNANCHORED) ? [3, 3] : []);
         g.strokeRect(xa + 0.5, cy - 3.5, Math.max(1, xb - xa - 1), 7); g.setLineDash([]);
       }
@@ -135,24 +155,36 @@ export class Canvas2DRenderer {
       else g.arc(xm, cy, r, 0, 6.2832);
       if (hollow) { g.fillStyle = th.bg; g.fill(); g.strokeStyle = col; g.lineWidth = 1.6; g.stroke(); } else { g.fillStyle = col; g.fill(); }
       if (fl & F.CONFLICT) { g.strokeStyle = th.conflict; g.lineWidth = 2; g.beginPath(); g.moveTo(xm - 6, cy - 6); g.lineTo(xm + 6, cy + 6); g.moveTo(xm + 6, cy - 6); g.lineTo(xm - 6, cy + 6); g.stroke(); }
-      if (cited || sel) { g.strokeStyle = sel ? th.select : th.cited; g.lineWidth = 1.5; g.beginPath(); g.arc(xm, cy, r + (st ? 6.5 : 4), 0, 6.2832); g.stroke(); labels.push([i, xm, cy, sel]); }
-      g.globalAlpha = 1;
+      if (inF || cited) {
+        g.strokeStyle = sel ? th.select : inF ? th.cited : th.dim; g.lineWidth = sel ? 2.4 : 1.6;
+        g.beginPath(); g.arc(xm, cy, r + (st ? 6.5 : 4) + (sel ? 1.5 : 0), 0, 6.2832); g.stroke();
+        if (inF) labels.push([i, xm, cy, sel]);
+      }
+      g.shadowBlur = 0; g.globalAlpha = 1;
       this.hits.push({ type: 'event', i, x: xm, y: cy, x0: xa, x1: xb });
     };
-    for (let k = 0; k < sc.marks.length; k++) { const i = sc.marks[k], p = pos.get(i); if (p[1] > AXIS - 8 && p[1] < H + 8) drawMark(i, p[1], false); }
-    for (const i of sc.pins) { const p = pos.get(i); if (p[1] > AXIS - 8 && p[1] < H + 8) drawMark(i, p[1], true); }
+    const order = [];
+    for (let k = 0; k < sc.marks.length; k++) order.push(sc.marks[k]);
+    for (const i of sc.pins) order.push(i);
+    order.sort((a, b) => fset.has(a) - fset.has(b) || (sc.selected === a) - (sc.selected === b));   // focus on top, selection last
+    for (const i of order) { const p = pos.get(i); if (p[1] > AXIS - 8 && p[1] < H + 8) drawMark(i, p[1]); }
 
-    // labels for cited and selected events, with simple collision avoidance
+    // Labels for the focus set, with simple collision avoidance. The selected event also states its
+    // provenance on a second line, so where it comes from is readable without opening anything.
     g.font = '11px ui-sans-serif, system-ui, sans-serif'; const boxes = [];
     labels.sort((a, b) => b[3] - a[3] || a[1] - b[1]);
     for (const [i, xm, cy, sel] of labels) {
-      const txt = (s.rows[i].id ? s.rows[i].id + '  ' : '') + clip(s.rows[i].label, 46), w = g.measureText(txt).width + 8;
-      let bx = xm + 11, by = cy - 8; if (bx + w > W) bx = xm - 11 - w;
-      let tries = 0; while (tries++ < 6 && boxes.some((q) => bx < q[0] + q[2] && bx + w > q[0] && by < q[1] + 16 && by + 16 > q[1])) by -= 17;
-      if (tries > 6) continue;
-      boxes.push([bx, by, w]);
-      g.fillStyle = th.panel; g.globalAlpha = 0.92; g.fillRect(bx, by, w, 16); g.globalAlpha = 1;
-      g.fillStyle = sel ? th.select : th.text; g.fillText(txt, bx + 4, by + 8);
+      const row = s.rows[i], txt = (row.id ? row.id + '  ' : '') + clip(row.label, 46);
+      const prov = sel ? provLine(s, i, F) : null;
+      const w = Math.max(g.measureText(txt).width, prov ? g.measureText(prov).width : 0) + 10, hgt = prov ? 31 : 16;
+      let bx = xm + 12, by = cy - 8; if (bx + w > W) bx = xm - 12 - w;
+      let tries = 0; while (tries++ < 7 && boxes.some((q) => bx < q[0] + q[2] && bx + w > q[0] && by < q[1] + q[3] && by + hgt > q[1])) by -= 17;
+      if (tries > 7) continue;
+      boxes.push([bx, by, w, hgt]);
+      g.fillStyle = th.panel; g.globalAlpha = 0.94; g.fillRect(bx, by, w, hgt); g.globalAlpha = 1;
+      if (sel) { g.strokeStyle = th.select; g.lineWidth = 1; g.strokeRect(bx + 0.5, by + 0.5, w - 1, hgt - 1); }
+      g.fillStyle = sel ? th.select : th.text; g.fillText(txt, bx + 5, by + 8);
+      if (prov) { g.fillStyle = th.prov; g.fillText(prov, bx + 5, by + 23); }
     }
     g.restore();
 
@@ -200,6 +232,16 @@ export class Canvas2DRenderer {
   }
 }
 
+/** One line saying where an event comes from. */
+export function provLine(s, i, F) {
+  const row = s.rows[i];
+  if (s.flags[i] & F.INFERRED) {
+    const on = (s.restsOn.get(i) || []).map((j) => s.rows[j].id).filter(Boolean);
+    return 'INFERRED' + (on.length ? ' · rests on ' + on.join(', ') : ' · no linked evidence');
+  }
+  const src = s.sources.items[s.source[i]];
+  return 'SOURCE  ' + clip(src.name || src.id, 34) + (row.sha256 ? ' · hashed' : '');
+}
 export function clip(s, n) { s = s || ''; return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 export function fmtCount(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n); }
 export function fmtTick(t, step) {

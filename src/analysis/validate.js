@@ -1,0 +1,119 @@
+// Dataset validator. Pure function over the raw dataset, safe to call before Timeline.create.
+// It never throws: it returns every problem it can find, each with the path to the offending
+// value, so a generated dataset can be fixed in one round instead of one error at a time.
+//   error  the timeline would be wrong or would fail to build
+//   warn   the timeline builds but says something the data does not support
+//   info   worth a look
+import { parseTime } from '../core/time.js';
+
+export const ENUMS = {
+  edgeType: ['causal', 'before', 'correlated'],
+  gapCause: ['tamper', 'outage', 'retention', 'offline', 'not-collected', 'rollback', 'unknown'],
+  stance: ['support', 'contradict'],
+  view: ['2d', '3d'],
+  pivot: ['entity', 'source', 'kind', 'group'],
+  confirmStatus: ['open', 'requested', 'obtained', 'unavailable'],
+};
+
+const time = (v) => { try { return parseTime(v); } catch { return undefined; } };
+
+/** @returns {{level:'error'|'warn'|'info', path:string, message:string}[]} */
+export function validate(ds) {
+  const out = [];
+  const add = (level, path, message) => out.push({ level, path, message });
+  if (!ds || typeof ds !== 'object') { add('error', '', 'dataset is not an object'); return out; }
+  const ids = (list, path) => {
+    const seen = new Set();
+    (list || []).forEach((x, i) => {
+      if (x == null || x.id == null || x.id === '') add('error', `${path}[${i}].id`, 'missing id');
+      else if (seen.has(x.id)) add('error', `${path}[${i}].id`, `duplicate id "${x.id}"`);
+      else seen.add(x.id);
+    });
+    return seen;
+  };
+  const sources = ids(ds.sources, 'sources'), entities = ids(ds.entities, 'entities');
+  (ds.sources || []).forEach((s, i) => {
+    if (!s.name) add('warn', `sources[${i}].name`, `source "${s.id}" has no name`);
+    const c = s.clock || {};
+    if (c.offsetUs && !c.note) add('warn', `sources[${i}].clock.note`, `source "${s.id}" has a clock offset with no note saying how it was measured`);
+  });
+  (ds.entities || []).forEach((e, i) => { if (!e.name) add('info', `entities[${i}].name`, `entity "${e.id}" has no name; its id is shown instead`); });
+
+  const events = new Map();
+  (ds.events || []).forEach((e, i) => {
+    const p = `events[${i}]`, name = e.id != null ? `event "${e.id}"` : `event ${i}`;
+    if (e.id != null) { if (events.has(e.id)) add('error', `${p}.id`, `duplicate event id "${e.id}"`); else events.set(e.id, e); }
+    if (!sources.has(e.source)) add('error', `${p}.source`, `${name} references unknown source ${JSON.stringify(e.source)}`);
+    if (!entities.has(e.entity)) add('error', `${p}.entity`, `${name} references unknown entity ${JSON.stringify(e.entity)}`);
+    if (!e.label) add('warn', `${p}.label`, `${name} has no label`);
+    const hasT = e.t != null, hasSpan = e.tMin != null || e.tMax != null;
+    for (const k of ['t', 'tMin', 'tMax', 'learnedAt']) if (e[k] != null && time(e[k]) === undefined) add('error', `${p}.${k}`, `${name}: unparseable time ${JSON.stringify(e[k])}`);
+    if (hasSpan && (e.tMin == null || e.tMax == null)) add('error', p, `${name} needs both tMin and tMax`);
+    else if (hasSpan && time(e.tMin) > time(e.tMax)) add('error', p, `${name}: tMin is after tMax`);
+    if (!hasT && !hasSpan && e.observed !== false) add('error', `${p}.t`, `${name} is observed but has no timestamp. If nothing records when it happened, set observed: false and t: null`);
+    if (e.observed === false && !e.basis) add('warn', `${p}.basis`, `${name} is inferred but gives no basis`);
+    if (e.observed === false && e.sha256) add('warn', `${p}.sha256`, `${name} is inferred but carries an evidence hash`);
+    if (e.sha256 != null && !/^[0-9a-f]{64}$/i.test(e.sha256)) add('warn', `${p}.sha256`, `${name}: sha256 is not 64 hex characters`);
+    if (e.sev != null && !(Number.isInteger(e.sev) && e.sev >= 0 && e.sev <= 5)) add('warn', `${p}.sev`, `${name}: sev must be an integer from 0 to 5`);
+    if (e.confidence != null && !(e.confidence >= 0 && e.confidence <= 1)) add('warn', `${p}.confidence`, `${name}: confidence must be between 0 and 1`);
+    (e.wouldConfirm || []).forEach((w, j) => {
+      if (!w || !w.what) add('warn', `${p}.wouldConfirm[${j}].what`, `${name}: a confidence-raiser must say what evidence would help`);
+      if (w && w.status != null && !ENUMS.confirmStatus.includes(w.status)) add('warn', `${p}.wouldConfirm[${j}].status`, `${name}: status must be one of ${ENUMS.confirmStatus.join(', ')}`);
+    });
+  });
+  (ds.events || []).forEach((e, i) => (e.derivedFrom || []).forEach((id, j) => {
+    if (!events.has(id)) add('error', `events[${i}].derivedFrom[${j}]`, `derivedFrom references unknown event ${JSON.stringify(id)}`);
+    else if (id === e.id) add('error', `events[${i}].derivedFrom[${j}]`, 'an event cannot be derived from itself');
+  }));
+
+  // An undated event that nothing bounds and nothing supports is usually an indicator that was
+  // given an event it should not have.
+  const tied = new Set();
+  for (const e of ds.edges || []) if (e.type !== 'correlated') { tied.add(e.from); tied.add(e.to); }
+  (ds.events || []).forEach((e, i) => {
+    if (e.t == null && e.tMin == null && e.observed === false && !tied.has(e.id) && !(e.derivedFrom || []).length)
+      add('warn', `events[${i}]`, `event ${JSON.stringify(e.id ?? i)} has no time, no ordering edge and no derivedFrom, so it is drawn across the whole case. If it stands for an indicator with no dated record, remove the event and keep only the entity`);
+  });
+
+  (ds.edges || []).forEach((e, i) => {
+    for (const k of ['from', 'to']) if (!events.has(e[k])) add('error', `edges[${i}].${k}`, `edge references unknown event ${JSON.stringify(e[k])}`);
+    if (e.type != null && !ENUMS.edgeType.includes(e.type)) add('error', `edges[${i}].type`, `edge type must be one of ${ENUMS.edgeType.join(', ')}`);
+  });
+
+  (ds.gaps || []).forEach((g, i) => {
+    if (!sources.has(g.source)) add('error', `gaps[${i}].source`, `gap references unknown source ${JSON.stringify(g.source)}`);
+    if (g.entity != null && !entities.has(g.entity)) add('error', `gaps[${i}].entity`, `gap references unknown entity ${JSON.stringify(g.entity)}`);
+    const a = time(g.t0), b = time(g.t1);
+    if (!(a < b)) add('error', `gaps[${i}]`, 'gap needs t0 before t1');
+    if (g.cause == null) add('warn', `gaps[${i}].cause`, 'gap has no cause; it is shown as "cause unknown". State the cause, or set "unknown" deliberately');
+    else if (!ENUMS.gapCause.includes(g.cause)) add('error', `gaps[${i}].cause`, `gap cause must be one of ${ENUMS.gapCause.join(', ')}`);
+    if (!g.reason) add('warn', `gaps[${i}].reason`, 'gap has no reason');
+  });
+
+  const hyps = ids(ds.hypotheses, 'hypotheses');
+  if ((ds.hypotheses || []).length === 1) add('info', 'hypotheses', 'only one hypothesis: include at least one alternative');
+  (ds.hypotheses || []).forEach((h, i) => (h.claims || []).forEach((c, j) => {
+    if (!events.has(c.event)) add('error', `hypotheses[${i}].claims[${j}].event`, `claim references unknown event ${JSON.stringify(c.event)}`);
+    if (!ENUMS.stance.includes(c.stance)) add('error', `hypotheses[${i}].claims[${j}].stance`, `stance must be one of ${ENUMS.stance.join(', ')}`);
+  }));
+
+  ids(ds.clusters, 'clusters');
+  (ds.clusters || []).forEach((c, i) => {
+    if (!(c.events || []).length) add('warn', `clusters[${i}].events`, `cluster "${c.id}" has no events`);
+    (c.events || []).forEach((id, j) => { if (!events.has(id)) add('error', `clusters[${i}].events[${j}]`, `cluster references unknown event ${JSON.stringify(id)}`); });
+  });
+
+  ((ds.narrative && ds.narrative.steps) || []).forEach((st, i) => {
+    const p = `narrative.steps[${i}]`;
+    if (!st.title) add('warn', `${p}.title`, 'step has no title');
+    if (st.view != null && !ENUMS.view.includes(String(st.view).toLowerCase())) add('error', `${p}.view`, `view must be "2d" or "3d", got ${JSON.stringify(st.view)}. It is ignored`);
+    if (st.pivot != null && !ENUMS.pivot.includes(st.pivot)) add('error', `${p}.pivot`, `pivot must be one of ${ENUMS.pivot.join(', ')}, got ${JSON.stringify(st.pivot)}. It is ignored`);
+    if (st.hypothesis != null && !hyps.has(st.hypothesis)) add('error', `${p}.hypothesis`, `unknown hypothesis ${JSON.stringify(st.hypothesis)}`);
+    if (!Array.isArray(st.window) || st.window.length !== 2) add('error', `${p}.window`, 'window must be two times: [start, end]');
+    else if (st.window.some((w) => w == null || time(w) === undefined || Number.isNaN(time(w)))) add('error', `${p}.window`, 'window has an unparseable time');
+    else if (!(time(st.window[0]) < time(st.window[1]))) add('error', `${p}.window`, 'window start must be before its end');
+    if (st.asOf != null && (time(st.asOf) === undefined || Number.isNaN(time(st.asOf)))) add('error', `${p}.asOf`, 'asOf is not a parseable time');
+    (st.cites || []).forEach((id, j) => { if (!events.has(id)) add('error', `${p}.cites[${j}]`, `step cites unknown event ${JSON.stringify(id)}`); });
+  });
+  return out;
+}

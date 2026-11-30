@@ -73,8 +73,35 @@ export class Store {
       if (a === undefined || b === undefined) throw new Error(`tempora: edge ${e.from} -> ${e.to} references unknown event`);
       return { ...e, a, b, type: e.type || 'causal' };
     });
+    // Adjacency, so "what is connected to this event" never scans every edge.
+    this.out = new Map(); this.inn = new Map();
+    for (const e of this.edges) {
+      if (!this.out.has(e.a)) this.out.set(e.a, []); this.out.get(e.a).push(e);
+      if (!this.inn.has(e.b)) this.inn.set(e.b, []); this.inn.get(e.b).push(e);
+    }
+    // Provenance links: an event lists the events it rests on (derivedFrom). Unknown ids are
+    // skipped here and reported by validate().
+    this.restsOn = new Map(); this.supports = new Map(); this.prov = [];
+    for (let i = 0; i < n; i++) {
+      for (const id of ev[i].derivedFrom || []) {
+        const j = this.eventIds.get(id); if (j === undefined || j === i) continue;
+        if (!this.restsOn.has(i)) this.restsOn.set(i, []); this.restsOn.get(i).push(j);
+        if (!this.supports.has(j)) this.supports.set(j, []); this.supports.get(j).push(i);
+        this.prov.push([j, i]);
+      }
+    }
+    this.clusters = (ds.clusters || []).map((c) => ({ ...c, name: c.name || c.id,
+      idx: (c.events || []).map((id) => this.eventIds.get(id)).filter((x) => x !== undefined) }));
     this.hypotheses = ds.hypotheses || [];
-    this.narrative = ds.narrative || { steps: [] };
+    // Steps are normalised on the way in: times may be ISO strings or numbers, and `view` is
+    // case-insensitive. Fewer ways to be wrong means generated datasets work first time.
+    const tryTime = (v) => { try { const t = parseTime(v); return Number.isNaN(t) ? null : t; } catch { return null; } };
+    this.narrative = { ...(ds.narrative || {}), steps: ((ds.narrative && ds.narrative.steps) || []).map((st) => ({ ...st,
+      window: Array.isArray(st.window) && st.window.length === 2 ? st.window.map(tryTime) : null,
+      asOf: st.asOf == null ? null : tryTime(st.asOf),
+      view: typeof st.view === 'string' ? st.view.toLowerCase() : st.view,
+      cites: st.cites || [] })) };
+    for (const st of this.narrative.steps) if (st.window && (st.window[0] == null || st.window[1] == null)) st.window = null;
     this.declaredGaps = (ds.gaps || []).map((g) => ({ ...g, t0: parseTime(g.t0), t1: parseTime(g.t1) }));
     this.applySkew = true;
     this.rebuildTimes();

@@ -24,7 +24,7 @@ export function build(seed = 23, scale = 1) {
     .src('cvr.lmc', 'LMC72 cockpit voice recorder', 'recorder', { off: -6.4 * S, u: 0.3 * S, artifact: 'LMC72 CVR transcript', learned: '01-20 15:00', note: 'No UTC reference. Aligned by matching seven radio transmissions to the ATC recorder; residual 0.3 s.' })
     .src('asmgcs', 'Surface safety-net log', 'airfield', { artifact: 'surface guidance system event log', learned: '01-18 12:00' })
     .src('lights', 'Airfield lighting control log', 'airfield', { off: 41 * S, u: 1 * S, artifact: 'lighting controller event log', learned: '01-18 15:00', note: 'Controller clock unsynchronised, 41 s fast against the surface radar.' })
-    .src('phone', 'Tower telephone log', 'airfield', { off: 3 * S, g: S, artifact: 'voice switch call records', learned: '01-18 12:00' })
+    .src('phone', 'Tower telephone log', 'airfield', { off: 3 * S, g: S, artifact: 'voice switch call records', learned: '01-18 12:00', note: 'Voice switch clock 3 s fast against the ATC recorder.' })
     .src('towerlog', 'Tower watch log', 'human', { g: 60 * S, u: 2 * M, artifact: 'handwritten watch log (scanned)', learned: '01-18 08:00' })
     .src('wx', 'Weather reports', 'record', { g: 60 * S, artifact: 'aerodrome weather archive', learned: '01-18 08:00' })
     .src('notice', 'Notices to crews', 'record', { g: 60 * S, artifact: 'notice office archive', learned: '01-18 08:00' })
@@ -40,7 +40,7 @@ export function build(seed = 23, scale = 1) {
   const others = ['HLX204', 'NRD88', 'CRV455', 'TQA19', 'LMC40', 'VEX731'];
   for (const id of others) b.ent(id, 'aircraft', '5 other traffic');
 
-  b.gap('adsb', 'LMC72 (taxiing freighter)', '01-17 21:39:20', '01-17 21:41:05', 'Transponder in standby while taxiing (crew omission); no ADS-B from LMC72 in this window.');
+  b.gap('adsb', 'LMC72 (taxiing freighter)', '01-17 21:39:20', '01-17 21:41:05', 'Transponder in standby while taxiing (crew omission); no ADS-B from LMC72 in this window.', 'offline');
 
   // ---- telemetry and background ----
   const k = scale, T0 = '01-17 20:45', T1 = '01-17 22:15';
@@ -107,6 +107,14 @@ export function build(seed = 23, scale = 1) {
     .cause('l2', 'c1', 'no lights to see').cause('p1', 's1', 'safety net trigger').cause('k1', 's1', 'audio muted').cause('p1', 'p2').cause('p2', 'v1', 'crew sees the freighter').cause('v1', 'f2', 'crew decision')
     .before('f2', 'a2', 'the crew had already acted when the instruction came').cause('s1', 'a2', 'controller sees the visual alert after the call').cause('ph', 'a2', 'attention on the landline until 21:43:09')
     .cause('f2', 'f3').cause('f3', 'f4').cause('p2', 'p3').corr('g1', 'p2', 'same moment').cause('a2', 'a3').cause('a3', 'k4').cause('k2', 'ph', 'one controller doing two jobs').cause('r1', 't4', 'fatigue (contributing)');
+
+  b.rests('t4', ['t3'])
+    .raise('t4', 'Controller\'s own account of the readback', 'follow-up interview', 'requested')
+    .raise('q2', 'Screen recording of the lighting panel at 21:25', 'tower display recorder, if fitted', 'open')
+    .raise('c2', 'Whether the crew had read the stop-bar notice before taxi', 'briefing package and crew interview', 'open')
+    .cluster('r1', 'Clearance and readback', ['t1', 't2', 't3', 't4'], 'four minutes before')
+    .cluster('r2', 'Final thirty seconds', ['c1', 'c2', 'p1', 's1', 'p2', 'g1', 'f1', 'v1', 'f2', 'a2', 'f3', 'f4', 'p3'], 'crossing to go-around')
+    .cluster('r3', 'Latent conditions', ['n1', 'w1', 'w2', 'n2', 'r1', 'k1', 'k2', 'l1', 'l2'], 'days and hours before');
 
   b.hyp('H1', 'Flight crew error', 'The freighter crew crossed a holding point without a clearance.', [
     ['t3', '+', 3, 'readback dropped the limit of the clearance'], ['c2', '+', 3, 'captain rationalised the missing stop bar'], ['p1', '+', 2], ['g1', '+', 1, 'no braking'],

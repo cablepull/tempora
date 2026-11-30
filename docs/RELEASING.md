@@ -8,10 +8,9 @@ commit through jsDelivr's GitHub endpoint. No build step and no npm package are 
 ```html
 <div id="app" style="height:100vh"></div>
 <script type="module">
-  const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@v0.1.0/';
-  const { Timeline, mountViewer } = await import(base + 'src/index.js');
-  const tl = await Timeline.create(dataset, { wasm: fetch(base + 'dist/tempora.wasm') });
-  mountViewer(document.getElementById('app'), tl);
+  const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@__COMMIT__/';
+  const { mount } = await import(base + 'src/index.js');
+  await mount('#app', dataset);
 </script>
 ```
 
@@ -28,8 +27,9 @@ Import only what you need to keep the request count down:
 Things to know:
 
 - **The repository must be public.** jsDelivr's GitHub endpoint does not serve private repositories.
-- **Pin a tag or a commit hash**, never a branch. `@v0.1.0` is immutable in practice; `@main` is
-  cached and may lag behind by hours.
+- **Pin a commit hash or a tag**, never a branch. A full commit hash is immutable and needs no
+  release; `@main` is cached and may lag behind by hours. No release tag exists yet, so the
+  examples here pin a commit.
 - **Tags are effectively permanent.** jsDelivr keeps its own copy of what it has served, so a bad
   release cannot be replaced by moving the tag. Publish a new patch version instead.
 - **raw.githubusercontent.com is not a substitute**: it is not a CDN and does not serve files with

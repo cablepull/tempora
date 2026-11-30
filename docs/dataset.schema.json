@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cablepull/tempora/docs/dataset.schema.json",
+  "title": "tempora dataset",
+  "type": "object",
+  "required": [
+    "sources",
+    "entities",
+    "events"
+  ],
+  "$defs": {
+    "time": {
+      "description": "ISO-8601 UTC string or microseconds since the Unix epoch",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "timeOrNull": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    }
+  },
+  "properties": {
+    "meta": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "blurb": {
+          "type": "string"
+        },
+        "defaultPivot": {
+          "enum": [
+            "entity",
+            "source"
+          ]
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "artifact": {
+            "type": "string"
+          },
+          "granularityUs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "clock": {
+            "type": "object",
+            "properties": {
+              "offsetUs": {
+                "type": "number",
+                "description": "source clock minus true time"
+              },
+              "uncertaintyUs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "entity",
+          "source",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sev": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "key": {
+            "type": "boolean"
+          },
+          "t": {
+            "$ref": "#/$defs/timeOrNull"
+          },
+          "tMin": {
+            "$ref": "#/$defs/time"
+          },
+          "tMax": {
+            "$ref": "#/$defs/time"
+          },
+          "observed": {
+            "type": "boolean",
+            "description": "false marks an inferred event"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "basis": {
+            "type": "string"
+          },
+          "derivedFrom": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ids of the events this one rests on"
+          },
+          "wouldConfirm": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "what"
+              ],
+              "properties": {
+                "what": {
+                  "type": "string"
+                },
+                "where": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "open",
+                    "requested",
+                    "obtained",
+                    "unavailable"
+                  ]
+                }
+              }
+            }
+          },
+          "uncertaintyUs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "learnedAt": {
+            "$ref": "#/$defs/time"
+          },
+          "artifact": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "causal",
+              "before",
+              "correlated"
+            ]
+          },
+          "minGapUs": {
+            "type": "number"
+          },
+          "maxGapUs": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "t0",
+          "t1",
+          "cause",
+          "reason"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "t0": {
+            "$ref": "#/$defs/time"
+          },
+          "t1": {
+            "$ref": "#/$defs/time"
+          },
+          "cause": {
+            "enum": [
+              "tamper",
+              "outage",
+              "retention",
+              "offline",
+              "not-collected",
+              "rollback",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "clusters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "events"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "event",
+                "stance"
+              ],
+              "properties": {
+                "event": {
+                  "type": "string"
+                },
+                "stance": {
+                  "enum": [
+                    "support",
+                    "contradict"
+                  ]
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "note": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "narrative": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "text",
+              "window",
+              "cites"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "window": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/time"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "cites": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "hypothesis": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "asOf": {
+                "$ref": "#/$defs/timeOrNull"
+              },
+              "pivot": {
+                "enum": [
+                  "entity",
+                  "source",
+                  "kind",
+                  "group"
+                ]
+              },
+              "view": {
+                "enum": [
+                  "2d",
+                  "3d"
+                ]
+              },
+              "challenge": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

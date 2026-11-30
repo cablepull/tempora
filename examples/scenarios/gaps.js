@@ -19,9 +19,9 @@ export function build(seed = 31, scale = 1) {
     .src('laptop', 'Laptop EDR (LT-NAIR)', '2 endpoint', { artifact: 'EDR export, device LT-NAIR' })
     .src('forge', 'Code forge audit log', '3 code and build', { artifact: 'organisation audit log export' })
     .src('ci', 'CI runner logs', '3 code and build', { off: -11 * S, u: 1 * S, artifact: 'runner job logs', note: 'Runner clock 11 s slow.' })
-    .src('auth', 'Bastion auth.log', '4 bastion', { off: 2.4 * S, g: S, artifact: 'bastion-1 disk image, /var/log/auth.log', note: 'Shipped to the log pipeline without a local spool.' })
+    .src('auth', 'Bastion auth.log', '4 bastion', { off: 2.4 * S, g: S, artifact: 'bastion-1 disk image, /var/log/auth.log', note: 'Bastion clock 2.4 s fast against flow logs. Shipped to the log pipeline without a local spool.' })
     .src('edr', 'Bastion EDR', '4 bastion', { artifact: 'EDR export, bastion-1' })
-    .src('disk', 'Bastion disk image', '4 bastion', { g: S, off: 2.4 * S, artifact: 'bastion-1.E01 filesystem metadata' })
+    .src('disk', 'Bastion disk image', '4 bastion', { g: S, off: 2.4 * S, artifact: 'bastion-1.E01 filesystem metadata', note: 'File times follow the bastion clock, 2.4 s fast against flow logs.' })
     .src('trail', 'Cloud control-plane trail', '5 cloud', { g: S, artifact: 'audit trail bucket' })
     .src('inventory', 'Cloud resource inventory', '5 cloud', { g: S, artifact: 'describe-* snapshot taken 06-17', note: 'Current-state attributes (creation times, sharing), not a log.' })
     .src('billing', 'Usage and billing report', '5 cloud', { g: H, artifact: 'hourly cost and usage report', note: 'Hour granularity.' })
@@ -144,6 +144,22 @@ export function build(seed = 31, scale = 1) {
     .before('d8', 'e4', 'inside the StopLogging window').before('e4', 'e5', 'inside the StopLogging window').before('e4', 'e3', 'the call precedes the attribute it sets', { max: 5 * S })
     .cause('d8', 'e5', 'same session').cause('b5', 'f1', 'ci-deploy credentials').cause('f1', 'f2').before('f1', 'f4').before('f4', 'f2')
     .corr('f2', 'f3', 'three minutes apart').cause('e2', 'g2', 'billing alert').cause('g2', 'g3').cause('g3', 'g4');
+
+  // What each hollow event rests on, what would firm it up, and the phases of the case.
+  b.rests('a6', ['a5', 'b1']).rests('b3', ['b1', 'b2']).rests('b7', ['b5', 'b6', 'b8']).rests('c2', ['c1', 'c3']).rests('e4', ['d8', 'e3', 'e5']).rests('f4', ['f1', 'f2'])
+    .raise('b3', 'The auth.log line itself', 'log pipeline dead-letter queue; on-disk file was truncated', 'unavailable')
+    .raise('b7', 'Cluster audit records for 23:40 to 23:44', 'log pipeline dead-letter queue', 'unavailable')
+    .raise('b7', 'API server access log on the control plane', 'managed control plane, support request', 'requested')
+    .raise('c2', 'Runner job logs for 10:00 to 15:30', 'runner local disk, before it is recycled', 'open')
+    .raise('e4', 'Provider-side record of the snapshot calls', 'cloud provider, incident support request', 'requested')
+    .raise('e1', 'Receiving-side logs for 203.0.113.9', 'hosting provider, by legal process', 'open')
+    .raise('e7', 'Who changed the bucket logging setting', 'no source: the trail was stopped at the time', 'unavailable')
+    .raise('f4', 'Node-b disk as it was before replacement', 'volume snapshot, if one was taken', 'open')
+    .cluster('g1', 'Session theft', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'], 'laptop to identity provider to code forge')
+    .cluster('g2', 'First bastion visit', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'], 'inside the pipeline outage')
+    .cluster('g3', 'Pipeline tampering', ['c1', 'c2', 'c3', 'c4'], 'around the CI silence')
+    .cluster('g4', 'The dark hours', ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'e1', 'e2', 'e3', 'e4', 'e5'], 'four sources switched off')
+    .cluster('g5', 'Cluster and node', ['f1', 'f2', 'f3', 'f4'], 'privileged pod, lost journal');
 
   b.hyp('H1', 'Outside intruder with a stolen session', 'An infostealer on an engineer\'s laptop gave an outside party her sessions; everything after was done remotely.', [
     ['a2', '+', 3], ['a3', '+', 3, 'session reused from a new network'], ['b1', '+', 2], ['d5', '+', 2], ['d8', '+', 2], ['e1', '+', 3], ['e3', '+', 3, 'shared outside the organisation'], ['c3', '+', 1]])

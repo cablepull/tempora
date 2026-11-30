@@ -1,0 +1,65 @@
+{
+  "meta": { "title": "Minimal example: a phishing download", "blurb": "Fictional. Eight events that use every part of the dataset format.", "defaultPivot": "entity" },
+  "sources": [
+    { "id": "mail", "name": "Mail gateway log", "kind": "cloud", "artifact": "gateway trace export", "granularityUs": 1000000 },
+    { "id": "proxy", "name": "Web proxy log", "kind": "network", "artifact": "proxy access.log", "granularityUs": 1000000 },
+    { "id": "edr", "name": "Endpoint telemetry", "kind": "endpoint", "artifact": "EDR export, LAPTOP-22" },
+    { "id": "fw", "name": "Firewall log", "kind": "network", "artifact": "firewall syslog", "granularityUs": 1000000,
+      "clock": { "offsetUs": 120000000, "uncertaintyUs": 2000000, "note": "Firewall clock 2 minutes fast, measured against endpoint telemetry for the same connection." } },
+    { "id": "whois", "name": "Domain registration record", "kind": "enrichment", "artifact": "WHOIS lookup", "granularityUs": 86400000000 },
+    { "id": "helpdesk", "name": "Helpdesk tickets", "kind": "human", "artifact": "ticket export", "granularityUs": 60000000 },
+    { "id": "analyst", "name": "Analyst reasoning", "kind": "inference" }
+  ],
+  "entities": [
+    { "id": "j.ortiz", "name": "j.ortiz", "type": "account", "group": "1 people" },
+    { "id": "LAPTOP-22", "name": "LAPTOP-22", "type": "host", "group": "2 hosts" },
+    { "id": "share-domain", "name": "files.example-share.net", "type": "domain", "group": "3 indicators" },
+    { "id": "ip-50", "name": "203.0.113.50", "type": "ip", "group": "3 indicators" }
+  ],
+  "events": [
+    { "id": "w1", "t": "2026-04-05T00:00:00Z", "entity": "share-domain", "source": "whois", "kind": "domain.registered", "label": "files.example-share.net registered", "sev": 2 },
+    { "id": "m1", "t": "2026-04-07T09:02:11Z", "entity": "j.ortiz", "source": "mail", "kind": "mail.deliver", "label": "Mail with a link to files.example-share.net delivered to j.ortiz", "sev": 2,
+      "raw": "2026-04-07T09:02:11Z delivered rcpt=j.ortiz@example.org subject=\"Invoice 4471\" url=files.example-share.net/invoice.iso" },
+    { "id": "p1", "t": "2026-04-07T09:05:40Z", "entity": "share-domain", "source": "proxy", "kind": "web.request", "label": "LAPTOP-22 downloads invoice.iso from files.example-share.net", "sev": 3 },
+    { "id": "e1", "t": "2026-04-07T09:06:02.412Z", "entity": "LAPTOP-22", "source": "edr", "kind": "proc.start", "label": "invoice.iso mounted; setup.exe started by j.ortiz", "sev": 4,
+      "raw": "ProcessCreate image=E:\\setup.exe user=j.ortiz parent=explorer.exe" },
+    { "id": "e2", "t": "2026-04-07T09:06:09.870Z", "entity": "LAPTOP-22", "source": "edr", "kind": "net.connect", "label": "setup.exe connects to 203.0.113.50:443", "sev": 4 },
+    { "id": "f1", "tMin": "2026-04-07T09:08:09Z", "tMax": "2026-04-07T09:19:30Z", "entity": "ip-50", "source": "fw", "kind": "net.flow", "label": "LAPTOP-22 to 203.0.113.50:443, 18 MB outbound", "sev": 5,
+      "wouldConfirm": [ { "what": "What the 18 MB contained", "where": "TLS inspection was not enabled; receiving host by legal process", "status": "unavailable" } ] },
+    { "id": "x1", "t": null, "entity": "LAPTOP-22", "source": "analyst", "kind": "collection", "label": "Documents gathered for upload", "sev": 3,
+      "observed": false, "confidence": 0.6, "basis": "18 MB left the laptop minutes after an unknown program started. Nothing records which files were read.",
+      "derivedFrom": ["e2", "f1"],
+      "wouldConfirm": [ { "what": "File access records on LAPTOP-22 for 09:06 to 09:19", "where": "endpoint telemetry, extended retention", "status": "requested" } ] },
+    { "id": "h1", "t": "2026-04-07T10:40:00Z", "entity": "j.ortiz", "source": "helpdesk", "kind": "ticket", "label": "j.ortiz reports the laptop \"went slow after opening an invoice\"", "sev": 1, "uncertaintyUs": 600000000 }
+  ],
+  "edges": [
+    { "from": "w1", "to": "m1", "type": "before", "note": "the domain must exist before it is mailed out" },
+    { "from": "m1", "to": "p1", "type": "causal", "note": "link in the mail" },
+    { "from": "p1", "to": "e1", "type": "causal", "note": "downloaded file opened" },
+    { "from": "e1", "to": "e2", "type": "causal", "note": "same process" },
+    { "from": "e2", "to": "f1", "type": "correlated", "note": "the same connection, seen by two sources" },
+    { "from": "e2", "to": "x1", "type": "before", "note": "collection follows the program starting" },
+    { "from": "x1", "to": "f1", "type": "before", "note": "collection precedes the end of the upload" }
+  ],
+  "gaps": [
+    { "source": "edr", "entity": "LAPTOP-22", "t0": "2026-04-07T09:25:00Z", "t1": "2026-04-07T10:30:00Z", "cause": "offline", "reason": "Laptop lid closed; no telemetry while asleep." }
+  ],
+  "clusters": [
+    { "id": "c1", "name": "Delivery", "events": ["w1", "m1", "p1"] },
+    { "id": "c2", "name": "Execution and upload", "events": ["e1", "e2", "x1", "f1"] }
+  ],
+  "hypotheses": [
+    { "id": "H1", "name": "Phishing leading to data theft", "summary": "A lure delivered a program that uploaded data.",
+      "claims": [ { "event": "p1", "stance": "support", "weight": 2 }, { "event": "e2", "stance": "support", "weight": 2 }, { "event": "f1", "stance": "support", "weight": 3, "note": "18 MB outbound to a host never seen before" }, { "event": "w1", "stance": "support", "weight": 1, "note": "domain two days old" } ] },
+    { "id": "H2", "name": "Legitimate software install", "summary": "The user installed something they meant to.",
+      "claims": [ { "event": "e1", "stance": "support", "weight": 2, "note": "the user ran it themselves" }, { "event": "w1", "stance": "contradict", "weight": 2 }, { "event": "f1", "stance": "contradict", "weight": 3, "note": "installers download; they do not upload 18 MB" } ] }
+  ],
+  "narrative": { "steps": [
+    { "title": "1. A link, a download, a program", "text": "A mail delivers a link at 09:02. The file is downloaded at 09:05 and opened 22 seconds later.",
+      "window": ["2026-04-07T09:00:00Z", "2026-04-07T09:08:00Z"], "cites": ["m1", "p1", "e1"], "hypothesis": "H1" },
+    { "title": "2. Two clocks, one connection", "text": "The endpoint sees the connection at 09:06:09. The firewall, two minutes fast, logs the same flow at 09:08:09 and shows 18 MB leaving over eleven minutes. What was sent is inferred, not observed.",
+      "window": ["2026-04-07T09:05:00Z", "2026-04-07T09:22:00Z"], "cites": ["e2", "f1", "x1"], "hypothesis": "H1" },
+    { "title": "3. Could it be innocent?", "text": "The user did run the program themselves. But the domain was two days old and the traffic went out, not in.",
+      "window": ["2026-04-04T12:00:00Z", "2026-04-07T11:00:00Z"], "cites": ["w1", "e1", "f1"], "hypothesis": "H2", "challenge": true }
+  ] }
+}

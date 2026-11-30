@@ -1,0 +1,15 @@
+# tempora
+
+> A forensic timeline library: events as intervals with per-source clock correction, observed
+> versus inferred evidence, provenance links, declared and detected evidence gaps, competing
+> hypotheses, clusters, and narratives whose every step cites evidence. One call renders a
+> dataset as an interactive 2D/3D page.
+
+Read docs/LLM-GUIDE.md first. It is complete on its own.
+
+- [Guide for language models](docs/LLM-GUIDE.md): the page template, every field, allowed values, missing-data rules, a full example
+- [Dataset JSON Schema](docs/dataset.schema.json): machine-readable shape and enumerations
+- [Minimal example dataset](examples/minimal.json): eight events using every part of the format
+- [Page template](examples/template.html): the standalone HTML page to copy
+- [Data model reference](docs/DATA-MODEL.md)
+- [Architecture](docs/ARCHITECTURE.md)

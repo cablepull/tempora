@@ -146,7 +146,7 @@ export class WebGL3DRenderer {
 
     const opaque = { buf: this.inst, n: 0 }, clear = { buf: this.inst2 || (this.inst2 = new Float32Array(10 * 2048)), n: 0 }, L = { buf: this.lines, n: 0 };
     const sev = th.sev.map(hexRgb), bgc = hexRgb(th.bg), lane1 = hexRgb(th.panel), lane2 = hexRgb(th.grid), grp = th.group.map(hexRgb);
-    const focus = sc.cited.size > 0;
+    const fset = sc.focus.set, focus = fset.size > 0, fedges = sc.focus.edges;   // same focus set as the 2D renderer
     this.hits = [];
 
     // floor
@@ -166,7 +166,8 @@ export class WebGL3DRenderer {
       for (let b = 0, p = l * sc.bins; b < sc.bins; b++, p++) {
         const v = sc.agg.total[p]; if (!v) continue;
         const h = 0.04 + (Math.log(v + 1) / logMax) * 0.85, pk = sc.agg.peak[p];
-        this.#box(opaque, (b + 0.5) * bw, h / 2, z[l], bw * 0.86, h, LANE_Z * 0.6, sev[pk], 1);
+        if (focus) this.#box(clear, (b + 0.5) * bw, h / 2, z[l], bw * 0.86, h, LANE_Z * 0.6, sev[pk], 0.22);      // background recedes behind the focus set
+        else this.#box(opaque, (b + 0.5) * bw, h / 2, z[l], bw * 0.86, h, LANE_Z * 0.6, sev[pk], 1);
       }
     }
 
@@ -183,19 +184,24 @@ export class WebGL3DRenderer {
     const stanceOf = (i) => sc.hyp && sc.hyp.byEvent.get(i);
     const put = (i, row, pin) => {
       const fl = s.flags[i], xa = cx(s.tMin[i]), xb = cx(s.tMax[i]), xm = (xa + xb) / 2, zl = z[sc.lane[i]];
-      const cited = sc.cited.has(i), sel = sc.selected === i, hot = cited || sel, dim = focus && !hot;
+      const sel = sc.selected === i, hot = fset.has(i), dim = focus && !hot;
       const col = sev[s.sev[i]], key = fl & (F.KEY | F.CONFLICT);
       const y = key ? (hot ? 2.1 : 1.45) + (pin ? 0.12 : 0) : 0.08 + row * 0.11;
       const size = key ? (hot ? 0.17 : 0.12) : 0.07;
       const span = Math.max(xb - xa, 0.0);
-      if (span > 0.05) this.#box(clear, xm, key ? 0.02 : y, zl, span, key ? 0.03 : 0.05, LANE_Z * (key ? 0.8 : 0.3), col, dim ? 0.12 : fl & F.INFERRED ? 0.25 : 0.45);
-      if (key) this.#box(dim ? clear : opaque, xm, y / 2, zl, 0.022, y, 0.022, col, dim ? 0.25 : 1);
-      if (fl & F.INFERRED) this.#box(clear, xm, y, zl, size * 1.15, size * 1.15, size * 1.15, col, dim ? 0.15 : 0.5);
-      else this.#box(dim ? clear : opaque, xm, y, zl, size, size, size, col, dim ? 0.25 : 1);
+      if (span > 0.05) this.#box(clear, xm, key ? 0.02 : y, zl, span, key ? 0.03 : 0.05, LANE_Z * (key ? 0.8 : 0.3), col, dim ? 0.08 : fl & F.INFERRED ? 0.25 : 0.45);
+      if (key) this.#box(dim ? clear : opaque, xm, y / 2, zl, 0.022, y, 0.022, col, dim ? 0.14 : 1);
+      if (fl & F.INFERRED) this.#box(clear, xm, y, zl, size * 1.15, size * 1.15, size * 1.15, col, dim ? 0.1 : 0.5);
+      else this.#box(dim ? clear : opaque, xm, y, zl, size, size, size, col, dim ? 0.14 : 1);
       if (fl & F.CONFLICT) this.#box(opaque, xm, y + size, zl, size * 1.6, 0.03, size * 1.6, hexRgb(th.conflict), 1);
       const st = stanceOf(i);
       if (st) this.#box(opaque, xm, 0.012, zl, 0.26, 0.02, LANE_Z * 0.95, hexRgb(st.stance === 'contradict' ? th.contradict : th.support), 1);
-      if (hot) this.#box(clear, xm, y, zl, size * 1.9, size * 1.9, size * 1.9, hexRgb(sel ? th.select : th.cited), 0.3);
+      if (hot) {                                  // glow: nested translucent shells
+        const gc = hexRgb(sel ? th.select : th.cited);
+        this.#box(clear, xm, y, zl, size * 1.8, size * 1.8, size * 1.8, gc, 0.34);
+        this.#box(clear, xm, y, zl, size * 2.8, size * 2.8, size * 2.8, gc, sel ? 0.2 : 0.12);
+        if (sel) this.#box(clear, xm, y, zl, size * 4, size * 4, size * 4, gc, 0.09);
+      }
       pos.set(i, [xm, y, zl]);
       this.hits.push({ type: 'event', i, p: [xm, y, zl], hot, sel });
     };
@@ -203,19 +209,26 @@ export class WebGL3DRenderer {
     for (const i of sc.pins) put(i, 0, true);
 
     // causal arcs above the floor
-    const edgec = hexRgb(th.edge), badc = hexRgb(th.conflict);
-    for (const e of sc.edges) {
-      const mid = (i) => [cx((s.tMin[i] + s.tMax[i]) / 2), 0.1, z[sc.lane[i]]];
-      const a = pos.get(e.a) || mid(e.a), b = pos.get(e.b) || mid(e.b);
-      const hot = (sc.cited.has(e.a) && sc.cited.has(e.b)) || sc.selected === e.a || sc.selected === e.b;
-      const alpha = hot ? 1 : focus ? 0.12 : 0.45, lift = 0.35 + 0.16 * Math.abs(a[2] - b[2]) + 0.05 * Math.abs(a[0] - b[0]);
-      const N = 18, step = e.type === 'causal' ? 1 : 2; let p0 = a;
-      for (let k = 1; k <= N; k++) {
-        const u = k / N, p1 = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + lift * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u];
-        if (k % step === 0 || e.type === 'causal') this.#line(L, p0, p1, e.violated ? badc : edgec, alpha);
-        p0 = p1;
+    // GL lines are one pixel wide, so a hot link is drawn as a small bundle of offset arcs.
+    const edgec = hexRgb(th.edge), badc = hexRgb(th.conflict), hotc = hexRgb(th.hot), provc = hexRgb(th.prov);
+    const mid = (i) => [cx((s.tMin[i] + s.tMax[i]) / 2), 0.1, z[sc.lane[i]]];
+    const arc = (a, b, col, alpha, dashed, liftScale, hot) => {
+      const lift = (0.35 + 0.16 * Math.abs(a[2] - b[2]) + 0.05 * Math.abs(a[0] - b[0])) * liftScale, N = 18;
+      for (const off of hot ? [0, 0.012, -0.012, 0.024, -0.024] : [0]) {
+        let p0 = [a[0], a[1] + off, a[2]];
+        for (let k = 1; k <= N; k++) {
+          const u = k / N, p1 = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + lift * 4 * u * (1 - u) + off, a[2] + (b[2] - a[2]) * u + off * 0.6];
+          if (!dashed || k % 2 === 0) this.#line(L, p0, p1, col, alpha);
+          p0 = p1;
+        }
       }
+    };
+    for (const e of sc.edges) {
+      const hot = fedges.has(e);
+      arc(pos.get(e.a) || mid(e.a), pos.get(e.b) || mid(e.b), e.violated ? badc : hot ? hotc : edgec, hot ? 1 : focus ? 0.1 : 0.65, e.type !== 'causal' && !hot, 1, hot);
     }
+    // provenance links: lower arcs in their own colour, bundled and bright when in focus
+    for (const p of sc.prov) arc(pos.get(p.a) || mid(p.a), pos.get(p.b) || mid(p.b), provc, p.hot ? 1 : focus ? 0.12 : 0.5, !p.hot, 0.55, p.hot);
 
     // ---- GL passes ----
     gl.viewport(0, 0, c.width, c.height); gl.clearColor(bgc[0], bgc[1], bgc[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

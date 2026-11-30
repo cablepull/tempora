@@ -14,7 +14,7 @@ export class Builder {
   constructor(meta, seed = 1) {
     this.meta = meta; this.year = meta.year; this.r = rng(seed);
     this.sources = []; this.entities = []; this.events = []; this.edges = []; this.gaps = [];
-    this.hypotheses = []; this.steps = []; this.srcById = new Map();
+    this.hypotheses = []; this.steps = []; this.clusters = []; this.srcById = new Map();
   }
 
   /** 'MM-DD HH:MM[:SS[.ffffff]]' in the scenario year, or a full ISO string; returns µs UTC. */
@@ -105,7 +105,13 @@ export class Builder {
   /** A silence nobody declared: background activity skips it, but the dataset does not say so. */
   silence(source, entity, from, to) { this.gaps.push({ source, entity, t0: this.t(from), t1: this.t(to), hidden: true }); return this; }
   /** cause: 'tamper' (default) | 'outage' | 'retention' | 'offline' | 'not-collected' | 'rollback' */
-  gap(source, entity, from, to, reason, cause) { const g = { source, entity, t0: this.t(from), t1: this.t(to), reason, cause: cause || 'tamper' }; this.gaps.push(g); return this; }
+  gap(source, entity, from, to, reason, cause) { const g = { source, entity, t0: this.t(from), t1: this.t(to), reason, cause: cause || 'unknown' }; this.gaps.push(g); return this; }
+  #ev(id) { const e = this.events.find((x) => x.id === id); if (!e) throw new Error(`unknown event ${id}`); return e; }
+  /** Provenance: the events that `id` rests on (drawn as provenance links). */
+  rests(id, on) { this.#ev(id).derivedFrom = on; return this; }
+  /** Something that would raise confidence in `id`. status: open | requested | obtained | unavailable */
+  raise(id, what, where, status = 'open') { const e = this.#ev(id); (e.wouldConfirm = e.wouldConfirm || []).push({ what, where, status }); return this; }
+  cluster(id, name, events, note) { this.clusters.push({ id, name, events, note }); return this; }
   cause(from, to, note) { this.edges.push({ from, to, type: 'causal', note }); return this; }
   before(from, to, note, o = {}) { this.edges.push({ from, to, type: 'before', note, minGapUs: o.min, maxGapUs: o.max }); return this; }
   corr(from, to, note) { this.edges.push({ from, to, type: 'correlated', note }); return this; }
@@ -123,6 +129,6 @@ export class Builder {
 
   build() {
     return { meta: this.meta, sources: this.sources, entities: this.entities, events: this.events, edges: this.edges,
-      gaps: this.gaps.filter((g) => !g.hidden), hypotheses: this.hypotheses, narrative: { steps: this.steps } };
+      gaps: this.gaps.filter((g) => !g.hidden), clusters: this.clusters, hypotheses: this.hypotheses, narrative: { steps: this.steps } };
   }
 }

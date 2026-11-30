@@ -1,19 +1,21 @@
-// Optional viewer: toolbar, 2D/3D stage, narrative walkthrough, provenance panel, hypothesis board.
+// Optional viewer: toolbar, 2D/3D stage, narrative walkthrough, selection and provenance panels,
+// pop-out details, clusters, collection plan, hypothesis board.
 // Everything here uses only the public Timeline and renderer APIs; applications can replace it.
-import { Canvas2DRenderer, fmtCount } from '../render/canvas2d.js';
+import { Canvas2DRenderer, fmtCount, provLine } from '../render/canvas2d.js';
 import { WebGL3DRenderer } from '../render/webgl3d.js';
 import { lintNarrative } from '../analysis/narrative.js';
 import { fmtTime, fmtDuration, US } from '../core/time.js';
 import { DARK, gapColor, gapLabel } from '../render/theme.js';
+import { FLAG } from '../core/store.js';
 
 const CSS = `
-.tp-root{display:flex;flex-direction:column;height:100%;background:#0e1116;color:#d6dde8;font:12px/1.45 ui-sans-serif,system-ui,sans-serif}
+.tp-root{position:relative;display:flex;flex-direction:column;height:100%;background:#0e1116;color:#d6dde8;font:12px/1.45 ui-sans-serif,system-ui,sans-serif}
 .tp-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:7px 10px;background:#151a22;border-bottom:1px solid #1e2530}
 .tp-bar label{display:flex;gap:5px;align-items:center;color:#9aa6b8;white-space:nowrap}
-.tp-bar select,.tp-bar input[type=search],.tp-bar button,.tp-side button{background:#0e1116;color:#d6dde8;border:1px solid #2a3342;border-radius:5px;padding:3px 7px;font:inherit}
-.tp-bar button:hover,.tp-side button:hover{border-color:#58a6c9;cursor:pointer}
+.tp-root select,.tp-root input[type=search],.tp-root button{background:#0e1116;color:#d6dde8;border:1px solid #2a3342;border-radius:5px;padding:3px 7px;font:inherit}
+.tp-root button:hover{border-color:#58a6c9;cursor:pointer}
+.tp-root button.on{background:#58a6c9;color:#0e1116;border-color:#58a6c9}
 .tp-seg{display:flex}.tp-seg button{border-radius:0}.tp-seg button:first-child{border-radius:5px 0 0 5px}.tp-seg button:last-child{border-radius:0 5px 5px 0;border-left:0}
-.tp-seg button.on{background:#58a6c9;color:#0e1116;border-color:#58a6c9}
 .tp-stat{margin-left:auto;color:#7c8798;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tp-main{flex:1;display:flex;min-height:0}
 .tp-stage{flex:1;position:relative;min-width:0;overflow:hidden}
@@ -23,28 +25,39 @@ const CSS = `
 .tp-help{position:absolute;right:8px;bottom:6px;color:#7c8798;pointer-events:none;background:#0e1116cc;padding:2px 7px;border-radius:4px}
 .tp-side{width:360px;flex:none;overflow:auto;background:#12161d;border-left:1px solid #1e2530}
 .tp-sec{padding:10px 12px;border-bottom:1px solid #1e2530}
-.tp-sec h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7c8798;font-weight:600}
+.tp-sec h3,.tp-pop h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7c8798;font-weight:600}
+.tp-pop h3{margin-top:14px}
 .tp-step-title{font-size:15px;font-weight:600;color:#fff;margin:2px 0 6px}
 .tp-step-text{color:#c3ccd9;font-size:13px;line-height:1.5}
-.tp-nav{display:flex;gap:6px;align-items:center;margin-top:9px}.tp-nav span{color:#7c8798;margin:0 auto 0 4px}
+.tp-nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:9px}.tp-nav span{color:#7c8798;margin:0 auto 0 4px}
 .tp-cite{display:flex;gap:6px;padding:3px 0;cursor:pointer;color:#c3ccd9}.tp-cite:hover{color:#fff}
 .tp-cite i{font-style:normal;color:#58a6c9;min-width:30px;font-variant-numeric:tabular-nums}
-.tp-kv{display:grid;grid-template-columns:96px 1fr;gap:2px 8px}.tp-kv dt{color:#7c8798}.tp-kv dd{margin:0;word-break:break-word}
+.tp-why{display:block;font-size:11px;color:#7c8798}.tp-why.prov{color:#ffd166}
+.tp-kv{display:grid;grid-template-columns:96px 1fr;gap:2px 8px;margin:0}.tp-kv dt{color:#7c8798}.tp-kv dd{margin:0;word-break:break-word}
 .tp-tag{display:inline-block;padding:0 6px;border-radius:9px;border:1px solid;font-size:11px;margin-right:4px}
+.tp-prov{border-left:3px solid #ffd166;padding:2px 0 2px 8px;margin:6px 0;color:#ffd166}
+.tp-prov .tp-kv dt{color:#b99a4c}.tp-prov .tp-kv dd{color:#e9dcb5}
+.tp-raw{background:#0b0e13;border:1px solid #1e2530;border-radius:5px;padding:6px 8px;white-space:pre-wrap;word-break:break-word;font:11px ui-monospace,Menlo,monospace;color:#c3ccd9;max-height:180px;overflow:auto;margin:4px 0 0}
 .tp-hyp{padding:6px 8px;border:1px solid #2a3342;border-radius:6px;margin-bottom:6px;cursor:pointer}.tp-hyp.on{border-color:#58a6c9;background:#151c26}
 .tp-hbar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:#1e2530;margin:5px 0 3px}
 .tp-lint{color:#9aa6b8;padding:2px 0}.tp-lint.warn{color:#e0b34a}.tp-lint.error{color:#f0524f}
 .tp-legend{display:flex;flex-wrap:wrap;gap:4px 12px;color:#9aa6b8}.tp-legend span{display:flex;align-items:center;gap:5px}
-.tp-sw{width:10px;height:10px;display:inline-block}
+.tp-sw{width:10px;height:10px;display:inline-block;flex:none}
+.tp-split{margin-top:6px;padding-top:6px;border-top:1px dashed #2a3342;color:#7c8798}
+.tp-pop{position:absolute;z-index:20;display:flex;flex-direction:column;min-width:300px;min-height:180px;max-width:96%;max-height:94%;background:#12161d;border:1px solid #3a4658;border-radius:8px;box-shadow:0 12px 40px #000a;resize:both;overflow:hidden}
+.tp-pop-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 9px;background:#1a212c;border-bottom:1px solid #2a3342;cursor:move;user-select:none}
+.tp-pop-head b{color:#fff;margin-right:auto}
+.tp-pop-body{flex:1;overflow:auto;padding:10px 12px 14px;font-size:13px;line-height:1.5}
 @media(max-width:900px){.tp-main{flex-direction:column}.tp-side{width:auto;max-height:45%;border-left:0;border-top:1px solid #1e2530}}
 `;
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); }
-  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
   return e;
 };
+const STATUS = { open: ['not sought', '#e0b34a'], requested: ['requested', '#58a6c9'], obtained: ['obtained', '#35d0a5'], unavailable: ['unavailable', '#f0524f'] };
 
 /**
  * @param {HTMLElement} el
@@ -54,7 +67,7 @@ const h = (tag, attrs = {}, ...kids) => {
 export function mountViewer(el, tl, opts = {}) {
   if (!document.getElementById('tp-css')) document.head.append(h('style', { id: 'tp-css' }, CSS));
   const s = tl.store, th = DARK;
-  let mode = '2d', anim = 0, r3 = null;
+  let mode = '2d', anim = 0, r3 = null, pop = null, otherEl = null;
 
   const c2 = h('canvas'), c3 = h('canvas'), ov = h('canvas', { style: 'pointer-events:none' }), tip = h('div', { class: 'tp-tip' }), help = h('div', { class: 'tp-help' });
   const stage = h('div', { class: 'tp-stage' }, c2, c3, ov, tip, help);
@@ -67,37 +80,46 @@ export function mountViewer(el, tl, opts = {}) {
   const engSel = sel([['wasm', 'WASM (Rust)'], ['js', 'JavaScript']], tl.engine.name, async (v) => { try { await tl.setEngine(v); } catch (e) { engSel.value = tl.engine.name; } });
   const skew = h('input', { type: 'checkbox', checked: '', onchange: () => tl.setSkew(skew.checked) });
   const inf = h('input', { type: 'checkbox', onchange: () => tl.setFilter({ hideInferred: inf.checked }) });
+  const trace = h('input', { type: 'checkbox', onchange: () => tl.setTrace(trace.checked) });
   const search = h('input', { type: 'search', placeholder: 'filter text', size: 12, oninput: () => tl.setFilter({ text: search.value }) });
   const bar = h('div', { class: 'tp-bar' },
     h('div', { class: 'tp-seg' }, b2, b3),
     h('label', {}, 'Lanes by', pivotSel), h('label', {}, 'Hypothesis', hypSel),
     h('label', { title: 'Apply per-source clock offsets. Turn off to see what the raw timestamps claim.' }, skew, 'Correct clocks'),
-    h('label', {}, inf, 'Hide inferred'), search,
+    h('label', {}, inf, 'Hide inferred'),
+    h('label', { title: 'With an event selected, follow its whole causal chain instead of only direct links.' }, trace, 'Trace chain'), search,
     h('label', {}, 'Engine', engSel), h('button', { onclick: () => { tl.leaveStep(); tl.fit(); } }, 'Fit all'), stat);
   const root = h('div', { class: 'tp-root' }, bar, h('div', { class: 'tp-main' }, stage, side));
   el.replaceChildren(root);
 
   const r2 = new Canvas2DRenderer(c2, tl);
   const onFrame = (ms, sc) => {
-    const conf = tl.stats.conflicts.length;
+    const conf = tl.stats.conflicts.length, f = sc.focus.set;
     stat.textContent = `${fmtCount(s.n)} events · ${sc.marks.length + sc.pins.length} drawn individually · ${tl.engine.name} · ${ms.toFixed(1)} ms/frame` + (conf ? ` · ${conf} contradicted` : '');
+    if (otherEl) {
+      let other = 0; for (const i of sc.marks) if (!f.has(i)) other++; for (const i of sc.pins) if (!f.has(i)) other++;
+      let binned = 0; for (let L = 0; L < sc.lanes.length; L++) if (!sc.laneDetail[L]) binned += sc.laneTotal[L];
+      otherEl.textContent = `Not related: ${other} other events drawn in view` + (binned ? `, plus about ${fmtCount(binned)} in density bars` : '') + '. They are dimmed.';
+    }
   };
   r2.onFrame = onFrame;
 
   function setMode(m) {
+    m = String(m).toLowerCase();
+    if (m !== '2d' && m !== '3d') return;                  // unknown values are ignored, never applied
     if (m === '3d' && !r3) { try { r3 = new WebGL3DRenderer(c3, ov, tl); r3.onFrame = onFrame; } catch (e) { help.textContent = e.message; m = '2d'; } }
     mode = m; b2.classList.toggle('on', m === '2d'); b3.classList.toggle('on', m === '3d');
     c2.style.display = m === '2d' ? '' : 'none'; c3.style.display = ov.style.display = m === '3d' ? '' : 'none';
     r2.enabled = m === '2d'; if (r3) r3.enabled = m === '3d';
     help.textContent = m === '2d' ? 'wheel: zoom · drag: pan and scroll · click: inspect · double-click: zoom in'
       : 'drag: orbit · wheel: zoom time · shift-drag: pan time · ctrl-wheel: distance · click: inspect';
-    (m === '2d' ? r2 : r3).invalidate();
+    active().invalidate();
   }
 
   // ---- interaction ----
   let drag = null;
   const rel = (ev) => { const b = stage.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
-  const active = () => (mode === '2d' ? r2 : r3);
+  const active = () => (mode === '3d' && r3 ? r3 : r2);
   stage.addEventListener('wheel', (ev) => {
     ev.preventDefault(); cancelAnimationFrame(anim);
     const [x, y] = rel(ev);
@@ -122,7 +144,7 @@ export function mountViewer(el, tl, opts = {}) {
     const hit = active().pick(x, y);
     if (!hit) { tip.style.display = 'none'; stage.style.cursor = ''; return; }
     stage.style.cursor = hit.type === 'event' ? 'pointer' : '';
-    tip.replaceChildren(...tipContent(hit)); tip.style.display = 'block';
+    tip.replaceChildren(...tipContent(hit).filter(Boolean)); tip.style.display = 'block';
     const b = stage.getBoundingClientRect();
     tip.style.left = Math.min(x + 14, b.width - tip.offsetWidth - 6) + 'px'; tip.style.top = Math.min(y + 14, b.height - tip.offsetHeight - 6) + 'px';
   });
@@ -137,10 +159,12 @@ export function mountViewer(el, tl, opts = {}) {
 
   function tipContent(hit) {
     if (hit.type === 'event') {
-      const i = tl.info(hit.i), res = i.interval[1] - i.interval[0] < US.s ? US.ms : US.s;
+      const i = tl.info(hit.i), res = i.interval[1] - i.interval[0] < US.s ? US.ms : US.s, why = tl.focus().why.get(hit.i);
       return [h('b', {}, (i.id ? i.id + ' · ' : '') + i.label), h('div', { class: 'd' }, `${i.entity.name} · ${i.source.name}`),
         h('div', {}, i.interval[1] - i.interval[0] > 2 * US.s ? `${fmtTime(i.interval[0], res)} to ${fmtTime(i.interval[1], res)} (${fmtDuration(i.interval[1] - i.interval[0])})` : fmtTime((i.interval[0] + i.interval[1]) / 2, res)),
-        i.observed ? null : h('div', { class: 'd' }, 'inferred, not observed'), i.conflict ? h('div', { style: `color:${th.conflict}` }, 'contradicts an ordering constraint') : null];
+        h('div', { style: `color:${th.prov}` }, provLine(s, hit.i, FLAG)),
+        why && why !== 'selected' ? h('div', { class: 'd' }, 'related: ' + why) : null,
+        i.conflict ? h('div', { style: `color:${th.conflict}` }, 'contradicts an ordering constraint') : null];
     }
     if (hit.type === 'gap') return [h('b', { style: `color:${gapColor(th, hit.gap)}` }, gapLabel(hit.gap) + (hit.gap.sourceName ? ' · ' + hit.gap.sourceName : '')), h('div', {}, hit.gap.reason),
       h('div', { class: 'd' }, `${fmtTime(hit.gap.t0)} to ${fmtTime(hit.gap.t1)} (${fmtDuration(hit.gap.t1 - hit.gap.t0)})`)];
@@ -151,8 +175,7 @@ export function mountViewer(el, tl, opts = {}) {
   function animateTo(a, b, ms = 650) {
     cancelAnimationFrame(anim);
     const a0 = tl.view.t0, b0 = tl.view.t1, start = performance.now();
-    // interpolate span geometrically so long zooms feel even
-    const tick = (now) => {
+    const tick = (now) => {            // span is interpolated geometrically so long zooms feel even
       const u = Math.min(1, (now - start) / ms), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
       const span = Math.exp(Math.log(b0 - a0) + (Math.log(b - a) - Math.log(b0 - a0)) * e), c = (a0 + b0) / 2 + ((a + b) / 2 - (a0 + b0) / 2) * e;
       tl.setView(c - span / 2, c + span / 2);
@@ -160,60 +183,121 @@ export function mountViewer(el, tl, opts = {}) {
     };
     anim = requestAnimationFrame(tick);
   }
+  const around = (i) => { const w = Math.max((i.interval[1] - i.interval[0]) * 3, 2 * US.min), c = (i.interval[0] + i.interval[1]) / 2; return [c - w / 2, c + w / 2]; };
+  const extent = (idx) => { let a = Infinity, b = -Infinity; for (const i of idx) { if (s.tMin[i] < a) a = s.tMin[i]; if (s.tMax[i] > b) b = s.tMax[i]; } const p = Math.max((b - a) * 0.08, US.min); return [a - p, b + p]; };
 
   function go(k) {
     const st = tl.goStep(k); if (!st) return;
     hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot;
-    if (st.view && st.view !== mode && !opts.lockMode) setMode(st.view);
-    if (st.window) { const p = (st.window[1] - st.window[0]) * 0.06; animateTo(st.window[0] - p, st.window[1] + p); }
+    if ((st.view === '2d' || st.view === '3d') && st.view !== mode && !opts.lockMode) setMode(st.view);
+    if (Array.isArray(st.window) && st.window[0] < st.window[1]) { const p = (st.window[1] - st.window[0]) * 0.06; animateTo(st.window[0] - p, st.window[1] + p); }
+  }
+
+  // ---- shared pieces ----
+  const evRow = (i, why, arrow) => h('div', { class: 'tp-cite', onclick: () => tl.select(i) }, h('i', {}, arrow || s.rows[i].id || '·'),
+    h('span', {}, (arrow && s.rows[i].id ? s.rows[i].id + ' ' : '') + (s.rows[i].label || ''), why ? h('span', { class: 'tp-why' + (/evidence|inferred from/.test(why) ? ' prov' : '') }, why) : null));
+  const kv = (pairs) => h('dl', { class: 'tp-kv' }, pairs.filter(([, v]) => v != null && v !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+  const tags = (i) => h('div', { style: 'margin-bottom:6px' },
+    h('span', { class: 'tp-tag', style: `color:${th.sev[s.sev[i.index]]}` }, 'severity ' + s.sev[i.index]),
+    h('span', { class: 'tp-tag', style: `color:${i.observed ? '#9aa6b8' : th.prov}` }, i.observed ? 'observed' : 'inferred'),
+    i.conflict ? h('span', { class: 'tp-tag', style: `color:${th.conflict}` }, 'contradiction') : null,
+    i.clusters.map((c) => h('span', { class: 'tp-tag', style: 'color:#c58af9' }, c.name)));
+  const provBlock = (i, full) => h('div', { class: 'tp-prov' }, i.observed
+    ? [kv([['Source', i.source.name], ['Artifact', i.row.artifact || i.source.artifact], ['SHA-256', i.row.sha256 ? (full ? i.row.sha256 : i.row.sha256.slice(0, 24) + '…') : 'not recorded'],
+        ['Clock fix', i.clockOffsetUs ? `${i.clockOffsetUs > 0 ? '−' : '+'}${fmtDuration(Math.abs(i.clockOffsetUs))}. ${i.source.clock.note || ''}` : null]]),
+      full && i.row.raw ? h('pre', { class: 'tp-raw' }, i.row.raw) : null]
+    : [kv([['Inferred', 'no artifact records this event'], ['Basis', i.row.basis || 'not stated'], ['Confidence', i.row.confidence != null ? String(i.row.confidence) : null]]),
+      i.restsOn.length ? h('div', { style: 'margin-top:4px' }, 'Rests on:', i.restsOn.map((j) => evRow(j, null, '◆'))) : h('div', {}, 'No linked evidence.')],
+    i.supports.length ? h('div', { style: 'margin-top:4px' }, 'Supports the inference of:', i.supports.map((j) => evRow(j, null, '◇'))) : null);
+  const raisers = (i) => i.wouldConfirm.length ? [h('h3', {}, 'What would raise confidence'), i.wouldConfirm.map((w) => { const [lab, col] = STATUS[w.status] || STATUS.open;
+    return h('div', { style: 'padding:3px 0' }, h('span', { class: 'tp-tag', style: `color:${col}` }, lab), w.what, w.where ? h('span', { class: 'tp-why' }, 'from: ' + w.where) : null); })] : null;
+  function relatedNodes() {
+    const f = tl.focus(); if (!f.origin) return null;
+    const others = [...f.set].filter((i) => i !== tl.view.selected).sort((a, b) => s.tMin[a] - s.tMin[b]);
+    const title = f.origin === 'selection' ? `Related to selection (${others.length})` : f.origin === 'cluster' ? `Highlighted cluster (${others.length})` : `Cited by this step (${others.length})`;
+    otherEl = h('div', { class: 'tp-split' }, 'Not related: everything else in view is dimmed.');
+    return [h('h3', {}, title), others.length ? others.map((i) => evRow(i, f.origin === 'selection' ? f.why.get(i) : null)) : h('div', { style: 'color:#7c8798' }, 'Nothing is linked to this event.'), otherEl];
+  }
+
+  // ---- pop-out details: a floating panel, never modal, so every graph control keeps working ----
+  const popState = { x: 24, y: 64, w: 470, h: 520 };
+  function openPop() {
+    if (pop) return renderPop();
+    const head = h('div', { class: 'tp-pop-head' }), body = h('div', { class: 'tp-pop-body' });
+    pop = h('div', { class: 'tp-pop', style: `left:${popState.x}px;top:${popState.y}px;width:${popState.w}px;height:${popState.h}px` }, head, body);
+    pop.head = head; pop.body = body; root.append(pop);
+    let d = null;
+    head.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button,label,input')) return; d = { x: ev.clientX - pop.offsetLeft, y: ev.clientY - pop.offsetTop }; head.setPointerCapture(ev.pointerId); });
+    head.addEventListener('pointermove', (ev) => { if (!d) return; const b = root.getBoundingClientRect();
+      popState.x = Math.max(0, Math.min(b.width - 80, ev.clientX - d.x)); popState.y = Math.max(0, Math.min(b.height - 40, ev.clientY - d.y));
+      pop.style.left = popState.x + 'px'; pop.style.top = popState.y + 'px'; });
+    head.addEventListener('pointerup', () => { d = null; });
+    renderPop(); renderSide();
+  }
+  function closePop() { if (!pop) return; popState.w = pop.offsetWidth; popState.h = pop.offsetHeight; pop.remove(); pop = null; renderSide(); }
+  function renderPop() {
+    if (!pop) return;
+    const si = tl.view.selected, i = si >= 0 ? tl.info(si) : null;
+    const tr = h('input', { type: 'checkbox', checked: tl.view.trace ? '' : null, onchange: () => { trace.checked = tr.checked; tl.setTrace(tr.checked); } });
+    const step = (list, end) => { const e = list.find((x) => x.type !== 'correlated') || list[0]; if (e) { tl.select(e[end]); animateTo(...around(tl.info(e[end]))); } };
+    pop.head.replaceChildren(h('b', {}, 'Details'),
+      h('button', { disabled: !i || !i.causes.length ? '' : null, title: 'Select the direct cause', onclick: () => step(i.causes, 'a') }, '◀ Cause'),
+      h('button', { disabled: !i || !i.effects.length ? '' : null, title: 'Select the direct effect', onclick: () => step(i.effects, 'b') }, 'Effect ▶'),
+      h('button', { disabled: !i ? '' : null, onclick: () => animateTo(...around(i)) }, 'Zoom to'),
+      h('label', { style: 'display:flex;gap:4px;align-items:center;color:#9aa6b8' }, tr, 'Trace chain'),
+      h('button', { title: 'Close this panel; details return to the side', onclick: closePop }, 'Dock'));
+    if (!i) { pop.body.replaceChildren(h('div', { style: 'color:#7c8798' }, 'Select an event on the timeline. This panel stays open and follows the selection.'), ...(relatedNodes() || [])); return; }
+    const res = US.ms, link = (e, other, arrow) => evRow(other, `${e.type}${e.violated ? ' (CONTRADICTED)' : ''}${e.note ? ': ' + e.note : ''}`, arrow);
+    pop.body.replaceChildren(...[
+      h('div', { style: 'font-size:16px;font-weight:600;color:#fff;margin-bottom:6px' }, (i.id ? i.id + ' · ' : '') + i.label), tags(i),
+      kv([['Entity', `${i.entity.name} (${i.entity.type})`], ['Kind', i.kind]]),
+      h('h3', {}, 'Provenance'), provBlock(i, true),
+      h('h3', {}, 'Time'),
+      kv([['Recorded', i.unanchored ? 'no timestamp: bounded by ordering only' : fmtTime(i.raw[0], res) + (i.raw[1] !== i.raw[0] ? ' to ' + fmtTime(i.raw[1], res) : '')],
+        ['Interval', `${fmtTime(i.interval[0], res)} to ${fmtTime(i.interval[1], res)}`],
+        ['Width', fmtDuration(i.interval[1] - i.interval[0]) + (i.tightenedBy > 1 ? `, tightened ${fmtDuration(i.tightenedBy)} by constraints` : '')],
+        ['Known since', Number.isFinite(i.learnedAt) ? fmtTime(i.learnedAt, US.min) : null]]),
+      raisers(i),
+      i.row.note ? [h('h3', {}, 'Note'), h('div', {}, i.row.note)] : null,
+      i.causes.length || i.effects.length ? [h('h3', {}, 'Direct links'), i.causes.map((e) => link(e, e.a, '←')), i.effects.map((e) => link(e, e.b, '→'))] : null,
+      i.stances.length ? [h('h3', {}, 'Hypotheses'), i.stances.map((x) => h('div', { style: `color:${x.claim.stance === 'contradict' ? th.contradict : th.support}` }, `${x.claim.stance === 'contradict' ? 'Contradicts' : 'Supports'} ${x.id}${x.claim.note ? ': ' + x.claim.note : ''}`))] : null,
+      relatedNodes(),
+    ].flat(Infinity).filter(Boolean));
   }
 
   // ---- side panel ----
   const lint = lintNarrative(tl);
   function renderSide() {
     const steps = s.narrative.steps, k = tl.view.step, st = steps[k];
+    otherEl = null;
     const nav = h('div', { class: 'tp-nav' },
       h('button', { onclick: () => go(Math.max(0, k - 1)) }, '‹ Back'), h('button', { onclick: () => go(k + 1) }, k < 0 ? 'Start walkthrough ›' : 'Next ›'),
       h('span', {}, k < 0 ? `${steps.length} steps` : `${k + 1} / ${steps.length}`), k >= 0 ? h('button', { onclick: () => tl.leaveStep(), title: 'Keep the view, drop the step focus' }, 'Explore freely') : null);
-    const narr = h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'),
+    const narr = steps.length || s.meta.blurb ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'),
       st ? [h('div', { class: 'tp-step-title' }, st.title), h('div', { class: 'tp-step-text' }, st.text),
         st.asOf != null ? h('div', { style: 'margin-top:6px;color:#e0b34a' }, `Showing only evidence known by ${fmtTime(st.asOf, US.min)} UTC`) : null]
-        : h('div', { class: 'tp-step-text' }, s.meta.blurb || ''), nav,
-      st ? h('div', { style: 'margin-top:8px' }, (st.cites || []).map((id) => { const i = s.eventIds.get(id); return h('div', { class: 'tp-cite', onclick: () => tl.select(i) }, h('i', {}, id), h('span', {}, s.rows[i].label)); })) : null);
+        : h('div', { class: 'tp-step-text' }, s.meta.blurb || ''), steps.length ? nav : null,
+      st ? h('div', { style: 'margin-top:8px' }, (st.cites || []).map((id) => s.eventIds.get(id)).filter((i) => i !== undefined).map((i) => evRow(i))) : null) : null;
 
     let detail = null;
     if (tl.view.selected >= 0) {
-      const i = tl.info(tl.view.selected), res = US.ms, kv = [];
-      const add = (k2, v) => { if (v != null && v !== '') kv.push(h('dt', {}, k2), h('dd', {}, v)); };
-      add('Entity', `${i.entity.name} (${i.entity.type})`); add('Kind', i.kind); add('Source', i.source.name);
-      add('Recorded', i.unanchored ? 'no timestamp: bounded by ordering only' : fmtTime(i.raw[0], res) + (i.raw[1] !== i.raw[0] ? ' to ' + fmtTime(i.raw[1], res) : ''));
-      if (i.clockOffsetUs) add('Clock fix', `${i.clockOffsetUs > 0 ? '−' : '+'}${fmtDuration(Math.abs(i.clockOffsetUs))}. ${i.source.clock.note || ''}`);
-      add('Interval', `${fmtTime(i.interval[0], res)} to ${fmtTime(i.interval[1], res)}`);
-      add('Width', fmtDuration(i.interval[1] - i.interval[0]) + (i.tightenedBy > 1 ? `, tightened ${fmtDuration(i.tightenedBy)} by constraints` : ''));
-      if (i.observed) { add('Artifact', i.row.artifact); add('SHA-256', i.row.sha256 ? i.row.sha256.slice(0, 24) + '… (synthetic)' : null); } else { add('Basis', i.row.basis); add('Confidence', String(i.row.confidence)); }
-      if (Number.isFinite(i.learnedAt)) add('Known since', fmtTime(i.learnedAt, US.min));
-      add('Note', i.row.note);
-      const link = (e, other, arrow) => h('div', { class: 'tp-cite', onclick: () => { tl.select(other); } }, h('i', {}, arrow), h('span', {}, `${s.rows[other].id || ''} ${e.type}${e.violated ? ' (CONTRADICTED)' : ''}: ${e.note || s.rows[other].label}`));
+      const i = tl.info(tl.view.selected);
       detail = h('div', { class: 'tp-sec' }, h('h3', {}, 'Selected event'),
-        h('div', { style: 'font-weight:600;color:#fff;margin-bottom:5px' }, (i.id ? i.id + ' · ' : '') + i.label),
-        h('div', { style: 'margin-bottom:6px' },
-          h('span', { class: 'tp-tag', style: `color:${th.sev[s.sev[i.index]]}` }, 'severity ' + s.sev[i.index]),
-          h('span', { class: 'tp-tag', style: 'color:#9aa6b8' }, i.observed ? 'observed' : 'inferred'),
-          i.conflict ? h('span', { class: 'tp-tag', style: `color:${th.conflict}` }, 'contradiction') : null),
-        h('dl', { class: 'tp-kv' }, kv),
-        i.causes.length || i.effects.length ? h('div', { style: 'margin-top:6px' }, i.causes.map((e) => link(e, e.a, '←')), i.effects.map((e) => link(e, e.b, '→'))) : null,
-        i.stances.map((x) => h('div', { style: `margin-top:4px;color:${x.claim.stance === 'contradict' ? th.contradict : th.support}` }, `${x.claim.stance === 'contradict' ? 'Contradicts' : 'Supports'} ${x.id}${x.claim.note ? ': ' + x.claim.note : ''}`)),
-        h('div', { class: 'tp-nav' }, h('button', { onclick: () => animateTo(...around(i)) }, 'Zoom to event')));
+        h('div', { style: 'font-weight:600;color:#fff;margin-bottom:5px' }, (i.id ? i.id + ' · ' : '') + i.label), tags(i),
+        provBlock(i, false),
+        kv([['Entity', i.entity.name], ['When', i.interval[1] - i.interval[0] > 2 * US.s ? `${fmtTime(i.interval[0])} to ${fmtTime(i.interval[1])}` : fmtTime((i.interval[0] + i.interval[1]) / 2, US.ms)]]),
+        i.wouldConfirm.length ? h('div', { style: 'margin-top:4px;color:#e0b34a' }, `${i.wouldConfirm.filter((w) => (w.status || 'open') !== 'obtained').length} item(s) would raise confidence`) : null,
+        h('div', { class: 'tp-nav' }, h('button', { class: pop ? 'on' : '', onclick: () => (pop ? closePop() : openPop()) }, pop ? 'Details open' : 'Open details'),
+          h('button', { onclick: () => animateTo(...around(i)) }, 'Zoom to event'), h('button', { onclick: () => tl.select(-1) }, 'Clear')));
     }
+    const rn = pop ? null : relatedNodes();
+    const related = rn && tl.focus().origin !== 'step' ? h('div', { class: 'tp-sec' }, rn) : null;
 
-    const maxW = Math.max(1, ...tl.hyp.map((x) => x.support + x.contradict));
-    const hyps = tl.hyp.length ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Competing hypotheses'), tl.hyp.map((x) =>
-      h('div', { class: 'tp-hyp' + (tl.view.hypothesis === x.id ? ' on' : ''), onclick: () => { tl.setHypothesis(tl.view.hypothesis === x.id ? null : x.id); hypSel.value = tl.view.hypothesis || ''; } },
-        h('div', { style: 'font-weight:600' }, `${x.id} · ${x.name}`),
-        h('div', { class: 'tp-hbar' }, h('div', { style: `width:${x.support / maxW * 100}%;background:${th.support}` }), h('div', { style: `width:${x.contradict / maxW * 100}%;background:${th.contradict}` })),
-        h('div', { style: 'color:#9aa6b8' }, `support ${x.support.toFixed(1)} · contradict ${x.contradict.toFixed(1)} · ${x.unexplained.length} key events not addressed`)))) : null;
+    const clusters = s.clusters.length ? h('div', { class: 'tp-sec' }, h('h3', {}, `Clusters (${s.clusters.length})`), s.clusters.map((c) =>
+      h('div', { class: 'tp-hyp' + (tl.view.cluster === c.id ? ' on' : ''), title: c.note || '', onclick: () => { if (tl.view.cluster === c.id) tl.selectCluster(null); else { tl.selectCluster(c.id); if (c.idx.length) animateTo(...extent(c.idx)); } } },
+        h('div', { style: 'font-weight:600' }, c.name), h('div', { style: 'color:#9aa6b8' }, `${c.idx.length} events` + (c.note ? ' · ' + c.note : ''))))) : null;
 
-    // Evidence gaps, widest first within each class; click to go there.
+    // Evidence gaps, most serious class first; click to go there.
     const rank = (g) => (g.kind === 'detected' ? 0 : g.cause === 'tamper' ? 1 : 2);
     const uniq = new Map(); for (const g of tl.gaps) { const key = `${g.kind}|${g.source || tl.pivot.lanes[g.lane].key}|${g.t0}|${g.t1}`; if (!uniq.has(key)) uniq.set(key, { ...g, lanes: 1 }); else uniq.get(key).lanes++; }
     const gl = [...uniq.values()].sort((a, b) => rank(a) - rank(b) || a.t0 - b.t0);
@@ -224,26 +308,44 @@ export function mountViewer(el, tl, opts = {}) {
         h('span', {}, h('b', { style: `color:${gapColor(th, g)};font-weight:600` }, gapLabel(g).toLowerCase()), ` · ${g.sourceName || tl.pivot.lanes[g.lane].label} · ${fmtDuration(g.t1 - g.t0)}`, h('div', { style: 'color:#7c8798' }, fmtTime(g.t0, US.min) + (g.lanes > 1 ? ` · ${g.lanes} lanes` : ''))));
     })) : null;
 
+    // Collection plan: every outstanding item that would raise confidence in some event.
+    const plan = []; s.rows.forEach((row, i) => (row.wouldConfirm || []).forEach((w) => plan.push({ i, w, st: w.status || 'open' })));
+    const orderSt = { open: 0, requested: 1, unavailable: 2, obtained: 3 };
+    plan.sort((a, b) => (orderSt[a.st] ?? 0) - (orderSt[b.st] ?? 0) || s.tMin[a.i] - s.tMin[b.i]);
+    const planSec = plan.length ? h('div', { class: 'tp-sec' }, h('h3', {}, `Collection plan (${plan.filter((p) => p.st !== 'obtained').length} outstanding)`), plan.map((p) => { const [lab, col] = STATUS[p.st] || STATUS.open;
+      return h('div', { class: 'tp-cite', onclick: () => tl.select(p.i) }, h('i', {}, s.rows[p.i].id || '·'), h('span', {}, h('span', { class: 'tp-tag', style: `color:${col}` }, lab), p.w.what, p.w.where ? h('span', { class: 'tp-why' }, 'from: ' + p.w.where) : null)); })) : null;
+
+    const maxW = Math.max(1, ...tl.hyp.map((x) => x.support + x.contradict));
+    const hyps = tl.hyp.length ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Competing hypotheses'), tl.hyp.map((x) =>
+      h('div', { class: 'tp-hyp' + (tl.view.hypothesis === x.id ? ' on' : ''), onclick: () => { tl.setHypothesis(tl.view.hypothesis === x.id ? null : x.id); hypSel.value = tl.view.hypothesis || ''; } },
+        h('div', { style: 'font-weight:600' }, `${x.id} · ${x.name}`),
+        h('div', { class: 'tp-hbar' }, h('div', { style: `width:${x.support / maxW * 100}%;background:${th.support}` }), h('div', { style: `width:${x.contradict / maxW * 100}%;background:${th.contradict}` })),
+        h('div', { style: 'color:#9aa6b8' }, `support ${x.support.toFixed(1)} · contradict ${x.contradict.toFixed(1)} · ${x.unexplained.length} key events not addressed`)))) : null;
+
+    const data = (tl.issues || []).filter((l) => l.level !== 'info');
     const issues = lint.filter((l) => l.level !== 'info'), unc = lint.filter((l) => l.level === 'info');
-    const lintSec = h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative check'),
-      issues.length ? issues.map((l) => h('div', { class: 'tp-lint ' + l.level }, l.message)) : h('div', { class: 'tp-lint' }, 'Every step cites evidence that exists, was known at the time, and lies in its window.'),
+    const lintSec = h('div', { class: 'tp-sec' }, h('h3', {}, 'Checks'),
+      data.map((l) => h('div', { class: 'tp-lint ' + l.level, title: l.path }, l.message)),
+      issues.map((l) => h('div', { class: 'tp-lint ' + l.level }, l.message)),
+      !data.length && !issues.length ? h('div', { class: 'tp-lint' }, 'The dataset is well formed, and every step cites evidence that exists, was known at the time, and lies in its window.') : null,
       unc.length ? h('details', {}, h('summary', { style: 'cursor:pointer;color:#9aa6b8' }, `${unc.length} key events never mentioned`), unc.map((l) => h('div', { class: 'tp-lint' }, l.message.replace('key event ', '').replace(' is never mentioned in the narrative', '')))) : null);
 
     const sw = (c, t, extra = '') => h('span', {}, h('i', { class: 'tp-sw', style: `background:${c};${extra}` }), t);
     const legend = h('div', { class: 'tp-sec' }, h('h3', {}, 'Legend'), h('div', { class: 'tp-legend' },
       th.sev.map((c, i) => sw(c, 'sev ' + i)), sw('transparent', 'inferred', 'border:1.6px solid #9aa6b8;border-radius:50%'), sw('#9aa6b855', 'time uncertainty', 'width:22px;height:6px;border:1px solid #9aa6b8'),
-      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'not collected / lost'), sw(th.gapDetected, 'unexplained silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw(th.conflict, 'contradiction')));
-    side.replaceChildren(...[narr, detail, gapSec, hyps, lintSec, legend].filter(Boolean));
+      sw(th.edge, 'causal / order link', 'height:2px;width:18px'), sw(th.prov, 'provenance link', 'height:2px;width:18px'),
+      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw(th.conflict, 'contradiction')));
+    side.replaceChildren(...[narr, detail, related, clusters, gapSec, planSec, hyps, lintSec, legend].filter(Boolean));
+    active().invalidate();
   }
-  const around = (i) => { const w = Math.max((i.interval[1] - i.interval[0]) * 3, 2 * US.min), c = (i.interval[0] + i.interval[1]) / 2; return [c - w / 2, c + w / 2]; };
 
-  const off = tl.on((what) => { if (what !== 'view') renderSide(); if (what === 'engine') engSel.value = tl.engine.name; });
-  const onKey = (ev) => { if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return; if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); };
+  const off = tl.on((what) => { if (what !== 'view') { renderSide(); renderPop(); trace.checked = tl.view.trace; } if (what === 'engine') engSel.value = tl.engine.name; });
+  const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
-  setMode(opts.mode || '2d'); renderSide();
+  setMode(opts.mode === '3d' ? '3d' : '2d'); renderSide();
 
   return {
-    setMode, go, animateTo, renderer2d: r2, get renderer3d() { return r3; },
+    setMode, go, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
     destroy() { cancelAnimationFrame(anim); off(); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }

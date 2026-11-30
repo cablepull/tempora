@@ -21,7 +21,7 @@ export function detectGaps(tl, { minExpected = 25, minEvents = 300, minUs = 20 *
         if (!srcLanes) { srcLanes = new Map(); for (let i = 0; i < s.n; i++) { const k = s.source[i]; if (!srcLanes.has(k)) srcLanes.set(k, new Set()); srcLanes.get(k).add(lane[i]); } }
         targets = [...(srcLanes.get(s.sources.idx(g.source)) || [])];
       }
-      for (const L of targets) if (L !== undefined) out.push({ lane: L, t0: g.t0, t1: g.t1, kind: 'declared', cause: g.cause || 'tamper', reason: g.reason || 'source not collecting', source: g.source, sourceName: (s.sources.get(g.source) || {}).name || g.source });
+      for (const L of targets) if (L !== undefined) out.push({ lane: L, t0: g.t0, t1: g.t1, kind: 'declared', cause: g.cause || 'unknown', reason: g.reason || 'source not collecting', source: g.source, sourceName: (s.sources.get(g.source) || {}).name || g.source });
     }
   }
 

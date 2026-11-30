@@ -1,9 +1,10 @@
 [package]
 name = "tempora-engine"
-version = "0.1.0"
+version = "0.2.0"
+authors = ["Mehmet Yilmaz (cablepull)"]
 edition = "2021"
 description = "WASM kernels for the tempora forensic timeline library"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 
 [lib]
 crate-type = ["cdylib"]

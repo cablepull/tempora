@@ -4,6 +4,7 @@ import { JsEngine } from '../engine/js-engine.js';
 import { WasmEngine } from '../engine/wasm-engine.js';
 import { detectGaps } from '../analysis/coverage.js';
 import { evaluateHypotheses } from '../analysis/hypotheses.js';
+import { validate, ENUMS } from '../analysis/validate.js';
 
 export class Timeline {
   /**
@@ -11,7 +12,9 @@ export class Timeline {
    * @param {{engine?: 'auto'|'js'|'wasm', wasm?: any}} opts  `wasm` is bytes, a Response or a Module
    */
   static async create(dataset, opts = {}) {
+    const issues = validate(dataset);          // collected first, so they survive even if the build throws
     const tl = new Timeline(new Store(dataset));
+    tl.issues = issues;
     tl.wasmSource = opts.wasm || null;
     await tl.setEngine(opts.engine || 'auto');
     return tl;
@@ -19,7 +22,9 @@ export class Timeline {
 
   constructor(store) {
     this.store = store; this.listeners = new Set(); this.engine = null; this.rev = 0;
-    this.view = { t0: 0, t1: 1, pivot: store.meta.defaultPivot || 'entity', step: -1, hypothesis: null, selected: -1 };
+    this.view = { t0: 0, t1: 1, pivot: store.meta.defaultPivot || 'entity', step: -1, hypothesis: null, selected: -1, cluster: null, trace: false };
+    if (!ENUMS.pivot.includes(this.view.pivot)) this.view.pivot = 'entity';
+    this.issues = [];
     this.filter = { asOf: Infinity, minSev: 0, text: '', hideInferred: false };
     this.stats = { solve: null, conflicts: [] };
   }
@@ -87,7 +92,7 @@ export class Timeline {
     this.engine.setLanes(this.pivot.lane, this.pivot.lanes.length);
     this.gaps = detectGaps(this);
   }
-  setPivot(by) { this.view.pivot = by; this.applyPivot(); this.emit('pivot'); }
+  setPivot(by) { if (!ENUMS.pivot.includes(by)) return; this.view.pivot = by; this.applyPivot(); this.emit('pivot'); }
 
   applyFilter() {
     const f = this.filter, s = this.store;
@@ -119,7 +124,54 @@ export class Timeline {
   pan(dt) { this.setView(this.view.t0 + dt, this.view.t1 + dt); }
   fit() { const [lo, hi] = this.store.range, p = (hi - lo) * 0.02; this.setView(lo - p, hi + p); }
 
-  select(i) { this.view.selected = i; this.emit('select'); }
+  select(i) { this.view.selected = i; if (i >= 0) this.view.cluster = null; this.emit('select'); }
+  /** Highlight a declared cluster as a set (clears any single selection). */
+  selectCluster(id) { this.view.cluster = id; this.view.selected = -1; this.emit('select'); }
+  /** When on, a selection's related set follows the whole causal chain, not only direct links. */
+  setTrace(on) { this.view.trace = !!on; this.emit('select'); }
+
+  /**
+   * The focus set: what the reader is currently being pointed at, and why each member belongs.
+   * Origin is the selected event (with its connections), else a selected cluster, else the events
+   * cited by the active narrative step. Everything outside the set is "not related".
+   * @returns {{origin:string|null, set:Set<number>, why:Map<number,string>, edges:Set<object>, prov:number[][]}}
+   */
+  focus() {
+    if (this._focusRev === this.rev) return this._focus;
+    const s = this.store, set = new Set(), why = new Map(), edges = new Set(), prov = [];
+    const add = (i, reason) => { if (!set.has(i)) { set.add(i); why.set(i, reason); } };
+    let origin = null;
+    const sel = this.view.selected, cl = s.clusters.find((c) => c.id === this.view.cluster);
+    if (sel >= 0) {
+      origin = 'selection'; add(sel, 'selected');
+      for (const e of s.inn.get(sel) || []) { edges.add(e); add(e.a, e.type === 'correlated' ? 'correlated with it' : e.type === 'causal' ? 'direct cause' : 'must come before it'); }
+      for (const e of s.out.get(sel) || []) { edges.add(e); add(e.b, e.type === 'correlated' ? 'correlated with it' : e.type === 'causal' ? 'direct effect' : 'must come after it'); }
+      for (const j of s.restsOn.get(sel) || []) { prov.push([j, sel]); add(j, 'evidence it rests on'); }
+      for (const j of s.supports.get(sel) || []) { prov.push([sel, j]); add(j, 'inferred from it'); }
+      if (this.view.trace) {
+        for (const [adj, end, label] of [[s.inn, 'a', 'upstream in the chain'], [s.out, 'b', 'downstream in the chain']]) {
+          const queue = [sel], seen = new Set([sel]);
+          while (queue.length) {
+            for (const e of adj.get(queue.pop()) || []) {
+              if (e.type === 'correlated') continue;
+              edges.add(e); const nx = e[end];
+              if (!seen.has(nx)) { seen.add(nx); add(nx, label); queue.push(nx); }
+            }
+          }
+        }
+      }
+    } else if (cl) {
+      origin = 'cluster'; for (const i of cl.idx) add(i, `in cluster "${cl.name}"`);
+    } else if (this.view.step >= 0) {
+      origin = 'step'; for (const i of this.cited()) add(i, 'cited by this step');
+    }
+    if (origin && origin !== 'selection') {
+      for (const i of set) for (const e of s.out.get(i) || []) if (set.has(e.b)) edges.add(e);
+      for (const [a, b] of s.prov) if (set.has(a) && set.has(b)) prov.push([a, b]);
+    }
+    this._focusRev = this.rev;
+    return (this._focus = { origin, set, why, edges, prov });
+  }
   setHypothesis(id) { this.view.hypothesis = id; this.emit('hypothesis'); }
 
   /** Enter a narrative step: applies its window, as-of time and hypothesis. Returns the step. */
@@ -129,7 +181,9 @@ export class Timeline {
     k = Math.max(0, Math.min(steps.length - 1, k));
     const st = steps[k]; this.view.step = k;
     if (st.hypothesis !== undefined) this.view.hypothesis = st.hypothesis;
-    if (st.pivot && st.pivot !== this.view.pivot) { this.view.pivot = st.pivot; this.applyPivot(); }
+    if (ENUMS.pivot.includes(st.pivot) && st.pivot !== this.view.pivot) { this.view.pivot = st.pivot; this.applyPivot(); }   // unknown values are ignored
+    if (st.hypothesis != null && !this.hyp.some((h) => h.id === st.hypothesis)) this.view.hypothesis = null;
+    this.view.selected = -1; this.view.cluster = null;
     this.filter.asOf = st.asOf == null ? Infinity : st.asOf; this.applyFilter();
     this.emit('step');
     return st;
@@ -154,7 +208,9 @@ export class Timeline {
       raw: [s.rawMin[i], s.rawMax[i]], corrected: [s.baseMin[i], s.baseMax[i]], interval: [s.tMin[i], s.tMax[i]],
       tightenedBy: (s.baseMax[i] - s.baseMin[i]) - (s.tMax[i] - s.tMin[i]),
       clockOffsetUs: s.applySkew ? src.clock.offsetUs : 0, learnedAt: s.known[i],
-      causes: s.edges.filter((e) => e.b === i), effects: s.edges.filter((e) => e.a === i),
+      causes: s.inn.get(i) || [], effects: s.out.get(i) || [],
+      restsOn: s.restsOn.get(i) || [], supports: s.supports.get(i) || [], wouldConfirm: row.wouldConfirm || [],
+      clusters: s.clusters.filter((c) => c.idx.includes(i)),
       stances: this.hyp.map((h) => ({ id: h.id, name: h.name, claim: h.byEvent.get(i) || null })).filter((x) => x.claim),
     };
   }

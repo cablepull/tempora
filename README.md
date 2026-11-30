@@ -14,6 +14,13 @@ through a narrative about them, while keeping evidence and claims visibly apart.
   from each lane's own daily and weekly rhythm.
 - **Observed and inferred never look alike.** Inferred events are hollow and carry a basis instead
   of an artifact and hash.
+- **Provenance you can see.** Inferred events link to the evidence they rest on; those links are
+  drawn in their own colour and light up when the event is selected.
+- **Related versus not.** Selecting an event, a cluster or a narrative step highlights that set
+  with a glow and pushes everything else back; each related event says why it is related.
+- **What would raise confidence**, recorded per event, and collected into a case-wide list.
+- **Clusters**: named sets of events (phases, bursts, campaigns) that highlight as a unit.
+- **A validator** that reports every problem in a dataset at once, with the path to each.
 - **Competing hypotheses** over the same evidence, with support, contradiction and the key events
   each one fails to address.
 - **Narrative as data.** Steps are saved views with citations. A lint checks every step: cited
@@ -27,11 +34,20 @@ through a narrative about them, while keeping evidence and claims visibly apart.
 - **Deterministic SVG export** with event ids, for reports.
 - **Zero dependencies.**
 
+## For language models
+
+tempora is designed to be driven by code generators. [docs/LLM-GUIDE.md](docs/LLM-GUIDE.md) is a
+single self-contained guide: the page template, every field and allowed value, what to do when
+data is missing, and a complete example. [llms.txt](llms.txt) indexes it, and
+[docs/dataset.schema.json](docs/dataset.schema.json) is the machine-readable schema. The library
+is forgiving on input (ISO or numeric times, unknown display values ignored) and strict in its
+report: one `mount` call lists every problem with the path to it.
+
 ## Run the examples
 
 ```
 npm run serve        # then open http://localhost:8080/examples/
-npm test             # 44 tests, including JS/WASM parity on every scenario
+npm test             # 51 tests, including JS/WASM parity on every scenario
 npm run bench        # engine benchmark
 npm run build:wasm   # needs Rust with the wasm32-unknown-unknown target
 ```
@@ -51,35 +67,39 @@ selector multiplies background activity up to about 1.2 million events.
 
 ## Use
 
-```js
-import { Timeline, mountViewer } from 'tempora';
+One call validates a dataset, builds the timeline, mounts the viewer and lists any problems:
 
-const tl = await Timeline.create(dataset, { wasm: fetch('tempora.wasm') });   // falls back to JS
-mountViewer(document.getElementById('app'), tl);
+```js
+import { mount } from 'tempora';
+
+const { timeline, problems } = await mount('#app', dataset);
 ```
 
-Without the viewer:
+Lower level, without the viewer:
 
 ```js
-import { Timeline } from 'tempora/core';
+import { Timeline, validate } from 'tempora';
 import { Canvas2DRenderer } from 'tempora/render/2d';
 
+console.table(validate(dataset));          // every problem at once, with paths
 const tl = await Timeline.create(dataset, { engine: 'js' });
 new Canvas2DRenderer(canvas, tl);
 tl.setView(t0, t1);            // microseconds since the epoch
 tl.setPivot('source');         // entity | source | kind | group
 tl.setClockOffset('fw', 7 * 3.6e9);
-tl.goStep(3);
+tl.select(tl.store.eventIds.get('e5'));
+tl.setTrace(true);             // follow the whole causal chain from the selection
+tl.focus();                    // { set, why, edges, prov }: what is related, and why
 ```
 
 ### From a CDN
 
-Once a release is tagged and the repository is public, no install is needed:
+No install is needed. Pin a commit hash or a release tag:
 
 ```js
-const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@v0.1.0/';
-const { Timeline, mountViewer } = await import(base + 'src/index.js');
-const tl = await Timeline.create(dataset, { wasm: fetch(base + 'dist/tempora.wasm') });
+const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@__COMMIT__/';
+const { mount } = await import(base + 'src/index.js');
+await mount('#app', dataset);
 ```
 
 Details, caveats and the release procedure are in [docs/RELEASING.md](docs/RELEASING.md).
@@ -109,10 +129,25 @@ dominated by the sort and is similar in both.
 
 ## Status
 
-Version 0.1. Not yet done: mip levels for the histogram (one fixed resolution today), GPU picking
+Version 0.2. Not yet done: a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
 in 3D (CPU projection today), touch gestures, a light theme switch in the viewer (the theme exists),
 TypeScript declarations, and importers for common formats (Plaso, Timesketch, CloudTrail).
 
 ## License
 
-MIT
+Copyright (c) 2026 Mehmet Yilmaz.
+
+tempora is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may
+use, modify and share it for noncommercial purposes: personal study, research and hobby use, and
+use by charitable, educational, public research, public safety, health, environmental and
+government organisations.
+
+Commercial use is not permitted under that licence. The copyright holder reserves the right to
+license tempora separately for commercial use; to ask about a commercial licence, open an issue
+at https://github.com/cablepull/tempora.
+
+This is not an open source licence as the Open Source Initiative defines the term, because it
+restricts commercial use.
+
+Versions up to and including commit `e87b497` were published under the MIT licence, and copies of
+those versions remain available under it.

@@ -19,7 +19,7 @@ export function build(seed = 11, scale = 1) {
     .src('issues', 'Issues and mailing list', 'human', { g: S, artifact: 'tracker and list archive', learned: '02-25 12:00' })
     .src('chat', 'Maintainer chat export', 'human', { g: S, artifact: 'chat export provided by okafor', learned: '02-28 09:00' })
     .src('ci', 'CI pipeline logs', 'ci', { artifact: 'CI provider job logs', learned: '02-26 15:00', note: 'Job logs are retained for 90 days.' })
-    .src('ci.cache', 'CI cache service log', 'ci', { off: -3.2 * S, u: 0.5 * S, artifact: 'CI provider cache audit (support request)', learned: '03-02 11:00' })
+    .src('ci.cache', 'CI cache service log', 'ci', { off: -3.2 * S, u: 0.5 * S, artifact: 'CI provider cache audit (support request)', learned: '03-02 11:00', note: 'Cache service clock 3.2 s slow against job logs for the same requests.' })
     .src('registry', 'Package registry log', 'registry', { g: S, artifact: 'registry publish and download log', learned: '02-26 09:00' })
     .src('repro', 'Reproducible-build comparison', 'analysis', { artifact: 'diffoscope report, tag v4.2.0 vs registry tarball', learned: '02-26 13:00' })
     .src('pdns', 'Passive DNS', 'network', { g: D, artifact: 'passive DNS provider export', learned: '02-27 16:00', note: 'Day granularity: first-seen and last-seen dates only.' })
@@ -35,8 +35,8 @@ export function build(seed = 11, scale = 1) {
   for (const id of ['registry: libquill', 'quillstats.example (domain)']) b.ent(id, 'external', '3 distribution');
   for (const id of ['Meridian build-07', 'Meridian signing service', 'Meridian payments-api', 'haddad (Meridian engineer)']) b.ent(id, 'downstream', '4 downstream: Meridian Pay');
 
-  b.gap('ci', null, '2025-10-01 00:00', '2025-11-28 15:00', 'CI job logs older than 90 days were purged before the investigation began.')
-    .gap('m.proxy', 'Meridian build-07', '02-16 00:10', '02-17 06:20', 'Proxy log volume full; rotation dropped this window.');
+  b.gap('ci', null, '2025-10-01 00:00', '2025-11-28 15:00', 'CI job logs older than 90 days were purged before the investigation began.', 'retention')
+    .gap('m.proxy', 'Meridian build-07', '02-16 00:10', '02-17 06:20', 'Proxy log volume full; rotation dropped this window.', 'outage');
 
   const A = '2025-10-01 00:00', Z = '03-08 00:00', k = scale;
   b.noise('okafor (lead maintainer)', 'forge', [['push', 'Push to {x}', ['main', 'release-4.x', 'docs']], ['review', 'Review on PR #{x}', ['811', '824', '830', '845', '852']]], A, Z, { perHour: 0.35 * k, diurnal: 0.15, tzH: 1 })
@@ -107,6 +107,15 @@ export function build(seed = 11, scale = 1) {
     .cause('s10', 's8').cause('s7p', 's8', 'fixture carries the payload').cause('s8', 's11').corr('s11', 's12', 'same tarball').cause('s11', 'd1', 'new version available')
     .cause('d1', 'dB').cause('dB', 'd2', 'configure runs gen_tables.py').cause('d2', 'd3', 'curl').cause('d3', 'd4', 'second stage').cause('d4', 'd6', 'stolen signing token')
     .corr('d6', 'd6b', 'no legitimate requester').cause('d1', 'd8', 'runtime hook in decompress').cause('d8', 'd9').cause('d9', 'd10').cause('d10', 'd11').cause('d11', 'd12').cause('d11', 'd13');
+
+  b.rests('x1', ['s6', 'd0']).rests('s2b', ['s2', 's3'])
+    .raise('x1', 'Registrar record for quillstats.example', 'registrar, by legal process', 'requested')
+    .raise('s2b', 'Sign-up addresses and timing for the rkell and mvoss accounts', 'forge and list operator', 'open')
+    .raise('s9', 'Contents of the overwritten cache entry', 'CI provider cache backups', 'requested')
+    .raise('d4', 'Process lineage of the reader of the signing token', 'Meridian EDR extended retention', 'obtained')
+    .cluster('k1', 'Earning trust', ['s1', 's2', 's3', 's2b', 's4', 's5', 's6'], 'five months of social engineering')
+    .cluster('k2', 'Poisoning the release', ['p1', 's7', 's7p', 's9a', 's9', 's11b', 's10', 's8', 's11', 's12'], 'fixture, cache and tarball')
+    .cluster('k3', 'Downstream impact', ['d1', 'dB', 'd2', 'd3', 'd4', 'd6', 'd6b', 'd8'], 'Meridian Pay');
 
   b.hyp('H1', 'Long-con contributor persona', 'A patient outside actor built trust as jtan-dev, used sock-puppet pressure to gain commit access, then poisoned the release.', [
     ['s2b', '+', 2, 'pressure accounts look coordinated'], ['s6', '+', 2], ['s7', '+', 3, 'forged author date hides the fixture in older history'], ['s7p', '+', 3, 'pushed with the persona\'s own key'],

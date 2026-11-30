@@ -27,15 +27,16 @@ export function buildScene(tl, width, opts = {}) {
   const marks = Uint32Array.from(idx);
   const rows = eng.pack(marks, ((t1 - t0) / width) * (o.markPx + 3), o.maxRows);
 
-  // Key and conflicting events inside dense lanes are never swallowed by aggregation.
-  // The same holds for anything the reader is being pointed at: cited, selected, or claimed by
-  // the active hypothesis.
+  // Key and conflicting events inside dense lanes are never swallowed by aggregation. The same
+  // holds for anything the reader is being pointed at: the focus set, the step's citations, and
+  // events claimed by the active hypothesis.
+  const focus = tl.focus();
   const cited = new Set(tl.cited());
   const hyp = tl.hyp.find((h) => h.id === tl.view.hypothesis) || null;
   const must = new Set(tl.keyIdx);
   for (const i of cited) must.add(i);
+  for (const i of focus.set) must.add(i);
   if (hyp) for (const i of hyp.byEvent.keys()) must.add(i);
-  if (tl.view.selected >= 0) must.add(tl.view.selected);
   const pins = [];
   const mask = tl.mask;
   for (const i of must) {
@@ -47,15 +48,23 @@ export function buildScene(tl, width, opts = {}) {
   const visible = new Set(marks); for (const i of pins) visible.add(i);
   const edges = [];
   for (const e of s.edges) {
-    const va = visible.has(e.a), vb = visible.has(e.b);
-    if (!va && !vb) continue;
+    if (!visible.has(e.a) && !visible.has(e.b)) continue;
     if (mask && (!mask[e.a] || !mask[e.b])) continue;
     edges.push(e);
     if (edges.length >= o.maxEdges) break;
   }
+  // Provenance links (support -> the event that rests on it), drawn in their own style.
+  const hotProv = new Set(focus.prov.map(([a, b]) => a + ':' + b));
+  const prov = [];
+  for (const [a, b] of s.prov) {
+    if (!visible.has(a) && !visible.has(b)) continue;
+    if (mask && (!mask[a] || !mask[b])) continue;
+    prov.push({ a, b, hot: hotProv.has(a + ':' + b) });
+  }
 
   const gaps = tl.gaps.filter((g) => g.t1 > t0 && g.t0 < t1);
+
   return { t0, t1, width, bins, binPx: width / bins, lanes, lane, agg, laneTotal, laneDetail, maxBin,
-    marks, rows, pins, edges, gaps, cited, hyp, truncated: q.count > cap,
+    marks, rows, pins, edges, prov, gaps, cited, focus, hyp, truncated: q.count > cap,
     selected: tl.view.selected, store: s, FLAG, maxRows: o.maxRows, markPx: o.markPx };
 }

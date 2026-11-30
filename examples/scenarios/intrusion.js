@@ -21,7 +21,7 @@ export function build(seed = 7, scale = 1) {
       note: 'FS01 lost NTP sync in February. Offset +4 m 37 s measured against DC01 Kerberos exchanges.' })
     .src('mft.fs01', 'FS01 $MFT and $UsnJrnl', 'filesystem', { off: 277 * S, u: 2 * S, artifact: 'FS01-C.E01 / $MFT, $Extend/$UsnJrnl:$J', learned: '03-16 12:00',
       note: 'Same host clock as FS01 Security.evtx.' })
-    .src('sec.sql02', 'SQL02 Security.evtx', 'windows', { off: -1.2 * S, u: 0.5 * S, artifact: 'SQL02 Security.evtx', learned: '03-15 11:00' })
+    .src('sec.sql02', 'SQL02 Security.evtx', 'windows', { off: -1.2 * S, u: 0.5 * S, artifact: 'SQL02 Security.evtx', learned: '03-15 11:00', note: 'SQL02 clock 1.2 s slow, measured against DC01 Kerberos exchanges.' })
     .src('sec.ws', 'Workstation Security.evtx', 'windows', { off: -38 * S, u: 1 * S, artifact: 'WS-FIN-07 triage package', learned: '03-15 15:00',
       note: 'WS-FIN-07 clock 38 s slow.' })
     .src('backup', 'Backup application log', 'application', { g: 60 * S, artifact: 'BKP01 D:\\Logs\\job.log', learned: '03-14 16:00', note: 'Minute granularity only.' })
@@ -36,7 +36,7 @@ export function build(seed = 7, scale = 1) {
     .src('m365', 'M365 unified audit log', 'cloud', { u: 90 * S, artifact: 'UAL export', learned: '03-16 16:00', note: 'Service-side batching: timestamps good to about 90 s.' })
     .src('cloudtrail', 'AWS CloudTrail', 'cloud', { g: S, artifact: 'cloudtrail/prod/2026/03', learned: '03-19 09:00' })
     .src('msp', 'MSP remote-support audit', 'third-party', { g: S, artifact: 'Northgate MSP session export', learned: '03-18 11:00' })
-    .src('badge', 'Door badge system', 'physical', { off: 12 * S, g: S, artifact: 'badge controller export', learned: '03-15 08:00' })
+    .src('badge', 'Door badge system', 'physical', { off: 12 * S, g: S, artifact: 'badge controller export', learned: '03-15 08:00', note: 'Controller clock 12 s fast against a timed test swipe.' })
     .src('helpdesk', 'Helpdesk and paging', 'human', { g: 60 * S, u: 2 * M, artifact: 'ticket system export', learned: '03-14 09:00' })
     .src('interview', 'Interviews', 'human', { u: 20 * M, artifact: 'interview notes', learned: '03-15 14:00' })
     .src('analyst', 'Analyst reasoning', 'inference', { artifact: 'none (inferred)' });
@@ -50,9 +50,9 @@ export function build(seed = 7, scale = 1) {
   for (const id of ['HQ doors', 'Helpdesk']) b.ent(id, 'physical', '6 people and places');
 
   // ---- gaps (declared before noise so background activity respects them) ----------------------
-  b.gap('sec.fs01', 'FS01', '03-13 21:58', '03-14 03:12:05', 'Security log cleared (event 1102). Earlier records in this window are unrecoverable.')
-    .gap('edr', 'BKP01', '03-13 23:38:51', '03-14 04:02', 'EDR sensor service stopped by adm.dkovac.')
-    .gap('edr', 'WS-FIN-07', '03-06 11:10', '03-06 16:25', 'Laptop powered off (travel).')
+  b.gap('sec.fs01', 'FS01', '03-13 21:58', '03-14 03:12:05', 'Security log cleared (event 1102). Earlier records in this window are unrecoverable.', 'tamper')
+    .gap('edr', 'BKP01', '03-13 23:38:51', '03-14 04:02', 'EDR sensor service stopped by adm.dkovac.', 'tamper')
+    .gap('edr', 'WS-FIN-07', '03-06 11:10', '03-06 16:25', 'Laptop powered off (travel).', 'offline')
     .silence('proxy', 'PROXY01', '03-11 09:40', '03-11 15:10');   // log rotation failure nobody noticed
 
   // ---- background activity -------------------------------------------------------------------
@@ -160,6 +160,20 @@ export function build(seed = 7, scale = 1) {
     .cause('d3', 'f1', 'domain admin').cause('f1', 'f2').cause('f1', 'f10', 'heartbeat lost when the sensor stopped').cause('f10', 'f11', 'responding to the page')
     .cause('d3', 'f4', 'domain admin').cause('d3', 'f5', 'domain admin').cause('f5', 'f6', 'scheduled task').cause('f5', 'f7', 'scheduled task').cause('f5', 'f8', 'scheduled task')
     .cause('f5', 'f9', 'scheduled task').cause('f11', 'f13', 'cable pulled by hand').corr('f12', 'f13', 'statement matches link-down').cause('f6', 'f14').cause('f14', 'f15');
+
+  // ---- provenance, confidence, clusters ------------------------------------------------------
+  b.rests('b5', ['b4', 'c1'])
+    .raise('b5', 'svc.sql password age and policy at the time of the ticket request', 'AD attributes pwdLastSet and the password policy in force', 'open')
+    .raise('b5', 'Cracking artefacts on the actor\'s infrastructure', 'seizure or provider disclosure', 'unavailable')
+    .raise('a4', 'Device fingerprint for the session from 203.0.113.77', 'Okta system log, debug context', 'requested')
+    .raise('e5', 'Receiving-side confirmation of the upload', 'provider of 198.51.100.20, by legal process', 'open')
+    .raise('e5', 'Flow records from the upstream router', 'ISP or core router export', 'open')
+    .raise('d1', 'Network capture of the replication traffic from SQL02', 'none retained for that night', 'unavailable')
+    .cluster('p1', 'Initial access', ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'], 'phish and session theft')
+    .cluster('p2', 'Entry and discovery', ['b0', 'b1', 'b2', 'b3', 'b4', 'b5'], 'VPN, enumeration, Kerberoasting')
+    .cluster('p3', 'Escalation', ['c4', 'c1', 'c2', 'c3', 'd1', 'd3'], 'service account to domain admin')
+    .cluster('p4', 'Exfiltration', ['e0', 'e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], 'file server and cloud bucket')
+    .cluster('p5', 'Destruction', ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9'], 'backups, logs, ransomware');
 
   // ---- competing hypotheses ------------------------------------------------------------------
   b.hyp('H1', 'External actor via phished session', 'An outside actor stole mreyes\'s session through a proxy login page, then escalated through a service account to domain admin.', [
