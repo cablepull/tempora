@@ -8,7 +8,7 @@ commit through jsDelivr's GitHub endpoint. No build step and no npm package are 
 ```html
 <div id="app" style="height:100vh"></div>
 <script type="module">
-  const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@__COMMIT__/';
+  const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@2ebcc4e546b6dee88779d2d3552546559e8b2810/';
   const { mount } = await import(base + 'src/index.js');
   await mount('#app', dataset);
 </script>
