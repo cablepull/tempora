@@ -37,6 +37,16 @@ export function buildScene(tl, width, opts = {}) {
   for (const i of cited) must.add(i);
   for (const i of focus.set) must.add(i);
   if (hyp) for (const i of hyp.byEvent.keys()) must.add(i);
+  // Live additions: what is new in view is drawn individually (up to a limit), what is new off
+  // screen is counted per side, and each lane knows how many new events it holds in view.
+  const freshIdx = tl.freshIdx(), fresh = tl.freshSet(), ghosts = tl.ghostIdx(), freshLane = new Uint32Array(nL), freshOff = [0, 0];
+  let shown = 0;
+  for (const i of freshIdx) {
+    if (tl.mask && !tl.mask[i]) continue;
+    if (s.tMax[i] < t0) freshOff[0]++; else if (s.tMin[i] > t1) freshOff[1]++;
+    else { freshLane[lane[i]]++; if (shown < 300 && (s.sev[i] > 0 || freshIdx.length <= 300)) { must.add(i); shown++; } }
+  }
+  for (const i of ghosts.keys()) must.add(i);
   const pins = [];
   const mask = tl.mask;
   for (const i of must) {
@@ -65,6 +75,6 @@ export function buildScene(tl, width, opts = {}) {
   const gaps = tl.gaps.filter((g) => g.t1 > t0 && g.t0 < t1);
 
   return { t0, t1, width, bins, binPx: width / bins, lanes, lane, agg, laneTotal, laneDetail, maxBin,
-    marks, rows, pins, edges, prov, gaps, cited, focus, hyp, truncated: q.count > cap,
+    marks, rows, pins, edges, prov, gaps, cited, focus, hyp, fresh, freshLane, freshOff, ghosts, truncated: q.count > cap,
     selected: tl.view.selected, store: s, FLAG, maxRows: o.maxRows, markPx: o.markPx };
 }

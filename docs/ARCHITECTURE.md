@@ -13,6 +13,10 @@ src/
     coverage.js    declared gaps + hour-of-week silence detection
     hypotheses.js  support / contradiction / unaddressed key events
     narrative.js   lint for cited walkthroughs
+    relevance.js   how a set of events bears on a hypothesis: support / contradict / not addressed
+    walkthrough.js a generated walkthrough per hypothesis, from its claims
+    replay.js      split a dataset into a starting case and append() patches
+    validate.js    every dataset problem at once, with paths
   render/
     scene.js       (timeline, width) -> renderer-agnostic scene; per-lane level of detail
     canvas2d.js    draws a scene
@@ -22,6 +26,9 @@ src/
   ui/viewer.js     optional viewer built only on the public API
 wasm/src/lib.rs    Rust kernels, no dependencies, stateless over caller-owned memory
 ```
+
+What happens when a reader acts (selection, steps, hypothesis lens, walkthrough switching, live
+additions) is drawn in [INTERACTIONS.md](INTERACTIONS.md).
 
 Dependency direction is one way: `core <- engine <- analysis <- render <- ui`. Nothing in `core`,
 `engine` or `analysis` touches the DOM, so they run in Node, workers or other hosts.

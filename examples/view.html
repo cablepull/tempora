@@ -13,6 +13,8 @@
   header b { font-size: 14px; }
   header select { background: #151a22; color: #d6dde8; border: 1px solid #2a3342; border-radius: 5px; padding: 4px 8px; font: inherit; max-width: 100%; }
   header .note { color: #8693a5; }
+  header button { background: #0f2a30; color: #6ef3ff; border: 1px solid #1c4a54; border-radius: 5px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  header button:disabled { opacity: .5; cursor: default; }
   body.embed header { display: none; }
   #app { flex: 1; min-height: 0; }
   #msg { padding: 24px; white-space: pre-wrap; color: #a9b4c6; }
@@ -28,6 +30,7 @@
   <select id="scale" aria-label="Background volume">
     <option value="1">volume ×1</option><option value="4">volume ×4</option><option value="10">volume ×10</option>
   </select>
+  <button id="feed" hidden></button>
   <span class="note" id="note"></span>
 </header>
 <div id="app"><div id="msg">Loading the library from the CDN…</div></div>
@@ -37,6 +40,7 @@
 //   ?v=0.2.0&s=gaps    release and example
 //   &step=3            open at a walkthrough step      &mode=3d    start in 3D
 //   &embed=1           hide this header (used by the project home page)
+//   &live=1            start with part of the case and add the rest in batches (0.3.0 and later); live=auto adds them on a timer
 const CDN = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@';
 const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const say = (text, err) => { $('app').innerHTML = '<div id="msg"></div>'; $('msg').textContent = text; if (err) $('msg').className = 'err'; };
@@ -64,6 +68,17 @@ try {
   else {
     const { scenarios } = await import(BASE + 'examples/scenarios/index.js');
     dataset = scenarios.find((s) => s.id === id).build(undefined, Number($('scale').value));
+  }
+  // &live=1: start with part of the case and add the rest in batches, as a live system would.
+  if (q.get('live') && lib.splitForReplay) {
+    const { initial, patches } = lib.splitForReplay(dataset, { batches: 6, keep: (e) => e.id == null });
+    if (patches.length) {
+      dataset = initial;
+      const btn = $('feed'), label = () => { btn.textContent = patches.length ? `Add next batch of evidence (${patches.length} left)` : 'All evidence added'; btn.disabled = !patches.length; };
+      btn.hidden = false; label();
+      btn.onclick = () => { const p = patches.shift(); if (p) window.tempora.tl.append(p); label(); };
+      if (q.get('live') === 'auto') setInterval(() => btn.onclick(), 6000);
+    }
   }
   // The WASM engine is optional: if it cannot load, the JavaScript engine gives identical results.
   const wasm = await fetch(BASE + 'dist/tempora.wasm').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);

@@ -156,11 +156,33 @@ export class Canvas2DRenderer {
       if (hollow) { g.fillStyle = th.bg; g.fill(); g.strokeStyle = col; g.lineWidth = 1.6; g.stroke(); } else { g.fillStyle = col; g.fill(); }
       if (fl & F.CONFLICT) { g.strokeStyle = th.conflict; g.lineWidth = 2; g.beginPath(); g.moveTo(xm - 6, cy - 6); g.lineTo(xm + 6, cy + 6); g.moveTo(xm + 6, cy - 6); g.lineTo(xm - 6, cy + 6); g.stroke(); }
       if (inF || cited) {
-        g.strokeStyle = sel ? th.select : inF ? th.cited : th.dim; g.lineWidth = sel ? 2.4 : 1.6;
-        g.beginPath(); g.arc(xm, cy, r + (st ? 6.5 : 4) + (sel ? 1.5 : 0), 0, 6.2832); g.stroke();
+        // Under a hypothesis lens there are three states: supports, contradicts (the coloured ring
+        // above), and not addressed, which gets a dashed neutral ring so it reads as "this
+        // hypothesis says nothing about this" and not as an omission.
+        const unaddressed = sc.hyp && !st && !sel;
+        g.strokeStyle = sel ? th.select : inF && !unaddressed ? th.cited : th.dim; g.lineWidth = sel ? 2.4 : 1.6;
+        if (unaddressed) { g.setLineDash([3, 3]); g.shadowBlur = 0; }
+        g.beginPath(); g.arc(xm, cy, r + (st ? 6.5 : 4) + (sel ? 1.5 : 0), 0, 6.2832); g.stroke(); g.setLineDash([]);
         if (inF) labels.push([i, xm, cy, sel]);
       }
-      g.shadowBlur = 0; g.globalAlpha = 1;
+      g.shadowBlur = 0;
+      const was = sc.ghosts.get(i);
+      if (was) {                                          // evidence never moves silently: show where it was
+        const ga = X(was[0]), gb = X(was[1]), gm = (ga + gb) / 2;
+        g.globalAlpha = 0.9; g.strokeStyle = th.fresh; g.lineWidth = 1; g.setLineDash([2, 3]);
+        g.strokeRect(Math.min(ga, gm - 4) + 0.5, cy - 5.5, Math.max(gb - ga, 8), 11);
+        g.beginPath(); g.moveTo(gm, cy); g.lineTo(xm, cy); g.stroke(); g.setLineDash([]);
+      }
+      if (sc.fresh.has(i)) {                              // new since the reader last acknowledged
+        g.globalAlpha = 1; g.strokeStyle = th.fresh; g.lineWidth = 1.6; g.shadowColor = th.fresh; g.shadowBlur = 8;
+        const q = r + (st ? 9.5 : inF || cited ? 7.5 : 4.5);
+        g.beginPath(); g.moveTo(xm - q, cy - q + 4); g.lineTo(xm - q, cy - q); g.lineTo(xm - q + 4, cy - q);
+        g.moveTo(xm + q - 4, cy - q); g.lineTo(xm + q, cy - q); g.lineTo(xm + q, cy - q + 4);
+        g.moveTo(xm + q, cy + q - 4); g.lineTo(xm + q, cy + q); g.lineTo(xm + q - 4, cy + q);
+        g.moveTo(xm - q + 4, cy + q); g.lineTo(xm - q, cy + q); g.lineTo(xm - q, cy + q - 4); g.stroke();
+        g.shadowBlur = 0;
+      }
+      g.globalAlpha = 1;
       this.hits.push({ type: 'event', i, x: xm, y: cy, x0: xa, x1: xb });
     };
     const order = [];
@@ -198,6 +220,7 @@ export class Canvas2DRenderer {
       g.fillStyle = th.group[gi % th.group.length]; g.fillRect(0, y + 1, 3, LANE - 2);
       g.fillStyle = th.text; g.fillText(clip(ln.label, 20), 10, y + LANE / 2 - 5);
       g.fillStyle = th.dim; g.fillText(`${ln.group.replace(/^\d+ /, '')} · ${fmtCount(sc.laneTotal[L])}`, 10, y + LANE / 2 + 8);
+      if (sc.freshLane[L]) { const t = `+${fmtCount(sc.freshLane[L])} new`; g.fillStyle = th.fresh; g.fillText(t, GUTTER - 8 - g.measureText(t).width, y + LANE / 2 - 5); }
     }
     // axis
     g.fillStyle = th.panel; g.fillRect(0, 0, W, AXIS);
@@ -206,12 +229,21 @@ export class Canvas2DRenderer {
     g.fillStyle = th.dim; g.fillText('UTC  ' + fmtTime(sc.t0, tk.step >= US.d ? US.d : US.min).slice(0, 10), 10, AXIS / 2);
     g.strokeStyle = th.grid; g.beginPath(); g.moveTo(0, AXIS + 0.5); g.lineTo(W, AXIS + 0.5); g.moveTo(GUTTER + 0.5, AXIS); g.lineTo(GUTTER + 0.5, H); g.stroke();
 
+    // New evidence that is off screen: say how much, and which way.
+    for (const side of [0, 1]) {
+      const nOff = sc.freshOff[side]; if (!nOff) continue;
+      const t = side ? `${fmtCount(nOff)} new ▶` : `◀ ${fmtCount(nOff)} new`, w = g.measureText(t).width + 14, x = side ? W - w - 8 : GUTTER + 8, y = AXIS + 8;
+      g.fillStyle = th.fresh; g.fillRect(x, y, w, 20); g.fillStyle = th.bg; g.fillText(t, x + 7, y + 10);
+      this.hits.push({ type: 'fresh', side, x0: x, x1: x + w, y0: y, y1: y + 20 });
+    }
+
     this.lastMs = performance.now() - t0f;
     if (this.onFrame) this.onFrame(this.lastMs, sc);
   }
 
   /** What is under a pixel: an event, a gap or a density bin. */
   pick(px, py) {
+    for (const h of this.hits) if (h.type === 'fresh' && px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1) return h;
     let best = null, bd = 100;
     for (const h of this.hits) {
       if (h.type !== 'event') continue;

@@ -2,7 +2,8 @@
 
 > A forensic timeline library: events as intervals with per-source clock correction, observed
 > versus inferred evidence, provenance links, declared and detected evidence gaps, competing
-> hypotheses, clusters, and narratives whose every step cites evidence. One call renders a
+> hypotheses with a walkthrough each, clusters, narratives whose every step cites evidence, and
+> live additions that tell the reader what became relevant. One call renders a
 > dataset as an interactive 2D/3D page.
 
 Read docs/LLM-GUIDE.md first. It is complete on its own.
@@ -13,3 +14,4 @@ Read docs/LLM-GUIDE.md first. It is complete on its own.
 - [Page template](examples/template.html): the standalone HTML page to copy
 - [Data model reference](docs/DATA-MODEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Interactions](docs/INTERACTIONS.md): sequence and state diagrams for selection, walkthroughs, the hypothesis lens and live additions

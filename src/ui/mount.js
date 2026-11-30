@@ -44,6 +44,6 @@ export async function mount(target, dataset, opts = {}) {
   catch (e) { show(problems, e.message); throw e; }
   for (const l of lintNarrative(timeline)) if (l.level !== 'info') problems.push({ level: l.level, path: l.step >= 0 ? `narrative.steps[${l.step}]` : 'narrative', message: l.message });
   show(problems);
-  const viewer = mountViewer(host, timeline, { mode: opts.mode });
+  const viewer = mountViewer(host, timeline, { mode: opts.mode, notify: opts.notify });
   return { timeline, viewer, problems };
 }

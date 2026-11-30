@@ -127,6 +127,15 @@ export function build(seed = 11, scale = 1) {
       ['s15', '+', 2, 'provider incident the same night'], ['s9', '+', 2, 'a cache entry was overwritten'], ['s10', '+', 1],
       ['s9a', '-', 3, 'the overwrite is attributable to one tenant\'s workflow run'], ['s16', '-', 2, 'postmortem: no cross-tenant access'], ['s7p', '-', 2, 'the fixture arrived by ordinary push']]);
 
+  b.claim('H1', 's2', '+', 1, 'pressure account').claim('H1', 's3', '+', 1, 'pressure account')
+    .claim('H1', 's9', '+', 2, 'the cache entry the release later restored')
+    .claim('H1', 's10', '+', 2, 'release job restored the overwritten entry')
+    .claim('H1', 's8', '+', 2, 'the generated script is where the payload lives')
+    .claim('H1', 'd2', '+', 3, 'the payload ran from that script on a downstream build')
+    .claim('H1', 'd3', '+', 2, 'second stage fetched from the staged domain')
+    .claim('H1', 'd4', '+', 2, 'signing credential read').claim('H1', 'd6', '+', 2, 'credential used while its owner was idle')
+    .claim('H3', 'd2', '-', 1, 'the payload was in the tarball, not injected at the provider');
+
   b.step('1. Half a second', 'It starts with a performance complaint. Meridian\'s payment API became slower on 12 February, and twelve days later an engineer asks upstream why. This is everything Meridian knew on the 25th.',
     ['02-08 00:00', '02-25 12:00'], ['d8', 'd9'], { asOf: '02-25 12:00', hyp: null })
     .step('2. It is not in git', 'Haddad bisects and finds nothing in the repository. The slow path exists only in the published tarball: a generated script reads a "corrupt" test fixture and executes part of it.',

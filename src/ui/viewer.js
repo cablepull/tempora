@@ -7,6 +7,7 @@ import { lintNarrative } from '../analysis/narrative.js';
 import { fmtTime, fmtDuration, US } from '../core/time.js';
 import { DARK, gapColor, gapLabel } from '../render/theme.js';
 import { FLAG } from '../core/store.js';
+import { relevance, omitted, stepStates, matrix } from '../analysis/relevance.js';
 
 const CSS = `
 .tp-root{position:relative;display:flex;flex-direction:column;height:100%;background:#0e1116;color:#d6dde8;font:12px/1.45 ui-sans-serif,system-ui,sans-serif}
@@ -48,6 +49,19 @@ const CSS = `
 .tp-pop-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 9px;background:#1a212c;border-bottom:1px solid #2a3342;cursor:move;user-select:none}
 .tp-pop-head b{color:#fff;margin-right:auto}
 .tp-pop-body{flex:1;overflow:auto;padding:10px 12px 14px;font-size:13px;line-height:1.5}
+.tp-note{display:none;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 10px;background:#0f2a30;border-bottom:1px solid #1c4a54;color:#bfeef4}
+.tp-note b{color:#6ef3ff}.tp-note .sp{margin-left:auto;display:flex;gap:6px;align-items:center}
+.tp-note button.hot{border-color:#6ef3ff;color:#6ef3ff}
+.tp-concl{flex-basis:100%;display:flex;flex-direction:column;gap:2px}
+.tp-concl div{cursor:pointer;padding:2px 8px;border-left:3px solid #e0b34a;color:#f3e3b5}.tp-concl div:hover{color:#fff}
+.tp-concl div.contradiction,.tp-concl div.withdrawn{border-color:#f0524f}.tp-concl div.confirmed,.tp-concl div.resolved,.tp-concl div.obtained{border-color:#35d0a5}
+.tp-side select{min-width:0;max-width:100%;flex:1}
+.tp-lens{margin-top:8px;padding:7px 9px;border:1px solid #2a3342;border-radius:6px;background:#0f141b}
+.tp-lens a{color:#58a6c9;cursor:pointer;text-decoration:underline}
+.tp-strip{display:flex;flex-wrap:wrap;gap:3px;align-items:center;margin-top:8px}
+.tp-strip i{width:14px;height:14px;border-radius:3px;border:1px solid #3a4658;cursor:pointer;box-sizing:border-box}
+.tp-strip i.cur{outline:2px solid #fff;outline-offset:1px}
+.tp-mx{border-collapse:collapse;margin-top:6px;width:100%}.tp-mx td,.tp-mx th{padding:2px 5px;border-bottom:1px solid #1e2530;text-align:center;font-weight:400}.tp-mx td:first-child,.tp-mx th:first-child{text-align:left}
 @media(max-width:900px){.tp-main{flex-direction:column}.tp-side{width:auto;max-height:45%;border-left:0;border-top:1px solid #1e2530}}
 `;
 
@@ -66,8 +80,9 @@ const STATUS = { open: ['not sought', '#e0b34a'], requested: ['requested', '#58a
  */
 export function mountViewer(el, tl, opts = {}) {
   if (!document.getElementById('tp-css')) document.head.append(h('style', { id: 'tp-css' }, CSS));
-  const s = tl.store, th = DARK;
-  let mode = '2d', anim = 0, r3 = null, pop = null, otherEl = null;
+  const th = DARK;
+  let s = tl.store;                       // append() swaps the store, so this is refreshed on every 'data' event
+  let mode = '2d', anim = 0, r3 = null, pop = null, otherEl = null, level = opts.notify || 'mine', visitAt = 0;
 
   const c2 = h('canvas'), c3 = h('canvas'), ov = h('canvas', { style: 'pointer-events:none' }), tip = h('div', { class: 'tp-tip' }), help = h('div', { class: 'tp-help' });
   const stage = h('div', { class: 'tp-stage' }, c2, c3, ov, tip, help);
@@ -76,7 +91,8 @@ export function mountViewer(el, tl, opts = {}) {
   const b2 = h('button', { onclick: () => setMode('2d') }, '2D'), b3 = h('button', { onclick: () => setMode('3d') }, '3D');
   const sel = (items, cur, fn) => { const e = h('select', { onchange: () => fn(e.value) }, items.map(([v, t]) => h('option', { value: v, selected: v === cur ? '' : null }, t))); return e; };
   const pivotSel = sel([['entity', 'entity'], ['source', 'evidence source'], ['kind', 'event kind'], ['group', 'group']], tl.view.pivot, (v) => tl.setPivot(v));
-  const hypSel = sel([['', 'none'], ...s.hypotheses.map((x) => [x.id, `${x.id}: ${x.name}`])], tl.view.hypothesis || '', (v) => tl.setHypothesis(v || null));
+  const hypItems = () => [['', 'none'], ...tl.hyp.map((x) => [x.id, `${x.id}: ${x.name}`])];
+  const hypSel = sel(hypItems(), tl.view.hypothesis || '', (v) => tl.setHypothesis(v || null));
   const engSel = sel([['wasm', 'WASM (Rust)'], ['js', 'JavaScript']], tl.engine.name, async (v) => { try { await tl.setEngine(v); } catch (e) { engSel.value = tl.engine.name; } });
   const skew = h('input', { type: 'checkbox', checked: '', onchange: () => tl.setSkew(skew.checked) });
   const inf = h('input', { type: 'checkbox', onchange: () => tl.setFilter({ hideInferred: inf.checked }) });
@@ -89,7 +105,8 @@ export function mountViewer(el, tl, opts = {}) {
     h('label', {}, inf, 'Hide inferred'),
     h('label', { title: 'With an event selected, follow its whole causal chain instead of only direct links.' }, trace, 'Trace chain'), search,
     h('label', {}, 'Engine', engSel), h('button', { onclick: () => { tl.leaveStep(); tl.fit(); } }, 'Fit all'), stat);
-  const root = h('div', { class: 'tp-root' }, bar, h('div', { class: 'tp-main' }, stage, side));
+  const note = h('div', { class: 'tp-note', role: 'status' });
+  const root = h('div', { class: 'tp-root' }, bar, note, h('div', { class: 'tp-main' }, stage, side));
   el.replaceChildren(root);
 
   const r2 = new Canvas2DRenderer(c2, tl);
@@ -151,6 +168,7 @@ export function mountViewer(el, tl, opts = {}) {
   stage.addEventListener('pointerup', (ev) => {
     const d = drag; drag = null; if (!d || d.moved) return;
     const hit = active().pick(...rel(ev));
+    if (hit && hit.type === 'fresh') return nextFresh(hit.side);
     tl.select(hit && hit.type === 'event' ? hit.i : -1);
   });
   stage.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
@@ -166,6 +184,7 @@ export function mountViewer(el, tl, opts = {}) {
         why && why !== 'selected' ? h('div', { class: 'd' }, 'related: ' + why) : null,
         i.conflict ? h('div', { style: `color:${th.conflict}` }, 'contradicts an ordering constraint') : null];
     }
+    if (hit.type === 'fresh') return [h('b', {}, 'New evidence off screen'), h('div', { class: 'd' }, 'click to go to the nearest')];
     if (hit.type === 'gap') return [h('b', { style: `color:${gapColor(th, hit.gap)}` }, gapLabel(hit.gap) + (hit.gap.sourceName ? ' · ' + hit.gap.sourceName : '')), h('div', {}, hit.gap.reason),
       h('div', { class: 'd' }, `${fmtTime(hit.gap.t0)} to ${fmtTime(hit.gap.t1)} (${fmtDuration(hit.gap.t1 - hit.gap.t0)})`)];
     return [h('b', {}, `${hit.count} events`), h('div', { class: 'd' }, `${hit.lane.label} · ${fmtTime(hit.t0)} + ${fmtDuration(hit.t1 - hit.t0)}`),
@@ -186,8 +205,42 @@ export function mountViewer(el, tl, opts = {}) {
   const around = (i) => { const w = Math.max((i.interval[1] - i.interval[0]) * 3, 2 * US.min), c = (i.interval[0] + i.interval[1]) / 2; return [c - w / 2, c + w / 2]; };
   const extent = (idx) => { let a = Infinity, b = -Infinity; for (const i of idx) { if (s.tMin[i] < a) a = s.tMin[i]; if (s.tMax[i] > b) b = s.tMax[i]; } const p = Math.max((b - a) * 0.08, US.min); return [a - p, b + p]; };
 
-  function go(k) {
-    const st = tl.goStep(k); if (!st) return;
+  // Live additions: move through what is new without losing the current zoom level more than needed.
+  function nextFresh(side) {
+    const { t0, t1 } = tl.view; let best = -1;
+    for (const i of tl.freshIdx()) { if (tl.mask && !tl.mask[i]) continue;
+      if (side ? s.tMin[i] > t1 && (best < 0 || s.tMin[i] < s.tMin[best]) : s.tMax[i] < t0 && (best < 0 || s.tMax[i] > s.tMax[best])) best = i; }
+    if (best >= 0) { const c = (s.tMin[best] + s.tMax[best]) / 2, w = t1 - t0; animateTo(c - w / 2, c + w / 2); }
+  }
+  function visit(list) { if (!list.length) return; const i = list[visitAt++ % list.length]; tl.select(i); animateTo(...around(tl.info(i))); }
+  function openConclusion(c) {
+    const idx = (c.events || []).map((id) => s.eventIds.get(id)).filter((i) => i !== undefined);
+    if (c.step != null) { if (tl.view.story !== 'main') tl.setStory('main'); go(c.step); }
+    else if (idx.length) { tl.select(idx[0]); animateTo(...(idx.length > 1 ? extent(idx) : around(tl.info(idx[0])))); }
+    else if (c.window && c.window[1] > c.window[0]) { const p = (c.window[1] - c.window[0]) * 0.6; animateTo(c.window[0] - p, c.window[1] + p); }
+  }
+  function renderNote() {
+    const n = tl.notices();
+    if (!n.total && !n.conclusions.length && !n.moved) { note.style.display = 'none'; return; }
+    const mine = level !== 'conclusions', hy = n.hypothesis;
+    note.style.display = 'flex';
+    note.replaceChildren(...[
+      h('span', {}, h('b', {}, `${fmtCount(n.total)} new`), ` or revised event${n.total === 1 ? '' : 's'}` + (n.moved ? ` · ${n.moved} moved (old position shown dashed)` : '')),
+      mine && n.connected.length ? h('button', { class: 'hot', title: 'New evidence linked to what you have selected or what this step cites', onclick: () => visit(n.connected) }, `${n.connected.length} connected to what you are looking at`) : null,
+      mine && hy && hy.events.length ? h('button', { class: 'hot', title: 'New evidence this hypothesis makes a claim about', onclick: () => visit(hy.events) }, `${hy.id}: +${hy.support} for, +${hy.contradict} against`) : null,
+      level === 'everything' && n.total ? h('button', { onclick: () => animateTo(...extent(tl.freshIdx())) }, 'Show all new') : null,
+      h('span', { class: 'sp' },
+        h('label', { title: 'How much of the new evidence is called out here' }, 'Tell me about', sel([['mine', 'what I am looking at'], ['everything', 'everything'], ['conclusions', 'changed conclusions only']], level, (v) => { level = v; renderNote(); })),
+        n.total ? h('button', { onclick: () => visit(tl.freshIdx()) }, 'Review') : null,
+        h('button', { title: 'Clear the new and moved marks', onclick: () => tl.acknowledge() }, 'Mark as seen')),
+      n.conclusions.length ? h('div', { class: 'tp-concl' }, n.conclusions.slice(-8).map((c) => h('div', { class: c.kind, onclick: () => openConclusion(c) }, c.message)),
+        n.conclusions.length > 8 ? h('span', { style: 'color:#7c8798' }, `and ${n.conclusions.length - 8} earlier changes`) : null) : null,
+    ].filter(Boolean));
+  }
+
+  function switchStory(id) { const land = tl.setStory(id); if (land >= 0) enter(tl.steps()[land]); }
+  function go(k) { const st = tl.goStep(k); if (st) enter(st); }
+  function enter(st) {
     hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot;
     if ((st.view === '2d' || st.view === '3d') && st.view !== mode && !opts.lockMode) setMode(st.view);
     if (Array.isArray(st.window) && st.window[0] < st.window[1]) { const p = (st.window[1] - st.window[0]) * 0.06; animateTo(st.window[0] - p, st.window[1] + p); }
@@ -201,6 +254,8 @@ export function mountViewer(el, tl, opts = {}) {
     h('span', { class: 'tp-tag', style: `color:${th.sev[s.sev[i.index]]}` }, 'severity ' + s.sev[i.index]),
     h('span', { class: 'tp-tag', style: `color:${i.observed ? '#9aa6b8' : th.prov}` }, i.observed ? 'observed' : 'inferred'),
     i.conflict ? h('span', { class: 'tp-tag', style: `color:${th.conflict}` }, 'contradiction') : null,
+    i.fresh ? h('span', { class: 'tp-tag', style: `color:${th.fresh}` }, i.revised ? 'revised' : 'new') : null,
+    i.movedFrom ? h('span', { class: 'tp-tag', style: `color:${th.fresh}`, title: `was ${fmtTime(i.movedFrom[0], US.s)} to ${fmtTime(i.movedFrom[1], US.s)}` }, 'moved') : null,
     i.clusters.map((c) => h('span', { class: 'tp-tag', style: 'color:#c58af9' }, c.name)));
   const provBlock = (i, full) => h('div', { class: 'tp-prov' }, i.observed
     ? [kv([['Source', i.source.name], ['Artifact', i.row.artifact || i.source.artifact], ['SHA-256', i.row.sha256 ? (full ? i.row.sha256 : i.row.sha256.slice(0, 24) + '…') : 'not recorded'],
@@ -266,18 +321,52 @@ export function mountViewer(el, tl, opts = {}) {
   }
 
   // ---- side panel ----
-  const lint = lintNarrative(tl);
+  let lint = lintNarrative(tl);
+  const STATE = { support: th.support, contradict: th.contradict, mixed: `linear-gradient(135deg,${th.support} 50%,${th.contradict} 50%)`, silent: 'transparent' };
+  const STATE_T = { support: 'supports', contradict: 'contradicts', mixed: 'both supports and contradicts', silent: 'does not address' };
+  function lensNodes(st, steps, k) {
+    const lens = tl.view.hypothesis, story = tl.story(), idx = tl.cited(), r = lens ? relevance(tl, idx, lens) : null, out = [];
+    if (r) {
+      const n = idx.length, stanceOf = new Map([...r.support.map((x) => [x.i, x]), ...r.contradict.map((x) => [x.i, x])]);
+      const also = Array.isArray(st.window) ? omitted(tl, lens, st.window[0], st.window[1], new Set(idx)) : [];
+      const other = st.hypothesis && st.hypothesis !== lens;
+      out.push(h('div', { class: 'tp-lens' },
+        h('div', {}, h('b', { style: 'color:#fff' }, `Reading this step as ${lens}. `),
+          n ? `Of the ${n} event${n === 1 ? '' : 's'} cited here, ` : 'This step cites no events. ',
+          n ? [h('span', { style: `color:${th.support}` }, `${r.support.length} support it`), ', ', h('span', { style: `color:${th.contradict}` }, `${r.contradict.length} contradict it`), `, and ${r.silent.length} it does not address.`] : null),
+        other ? h('div', { style: 'color:#e0b34a;margin-top:3px' }, `This step was written for ${st.hypothesis}; its text argues that case, not ${lens}.`) : null,
+        tl.view.lensPinned ? h('div', { style: 'margin-top:3px;color:#9aa6b8' }, `${lens} stays on as you step. `, h('a', { onclick: () => { tl.followStory(); hypSel.value = tl.view.hypothesis || ''; } }, 'Follow the walkthrough instead')) : null,
+        h('div', { style: 'margin-top:3px' }, story.id === 'main' ? h('a', { onclick: () => switchStory('hyp:' + lens) }, `See how ${lens} argues this`) : h('a', { onclick: () => switchStory('main') }, 'Return to the investigation at this point'))));
+      out.push(h('div', { style: 'margin-top:8px' }, idx.map((i) => { const c = stanceOf.get(i);
+        return evRow(i, c ? `${c.claim.stance === 'contradict' ? 'contradicts' : 'supports'} ${lens}${c.claim.note ? ': ' + c.claim.note : ''}` : `${lens} does not address this`); })));
+      if (also.length) out.push(h('div', { class: 'tp-split' }, `Also relevant to ${lens} in this period, not cited by this step (${also.length}):`,
+        also.slice(0, 8).map((c) => evRow(c.i, `${c.claim.stance === 'contradict' ? 'contradicts' : 'supports'} ${lens}${c.claim.note ? ': ' + c.claim.note : ''}`)), also.length > 8 ? h('div', {}, `and ${also.length - 8} more`) : null));
+      const states = stepStates(tl, steps, lens), nx = states.findIndex((x, j) => j > k && x !== 'silent');
+      out.push(h('div', { class: 'tp-strip', title: `Which steps bear on ${lens}` }, states.map((x, j) => h('i', { class: j === k ? 'cur' : '', style: `background:${STATE[x]}`, title: `${steps[j].title}: ${STATE_T[x]} ${lens}`, onclick: () => go(j) })),
+        nx >= 0 ? h('button', { style: 'margin-left:6px', onclick: () => go(nx) }, `Next step relevant to ${lens} ›`) : h('span', { style: 'color:#7c8798;margin-left:6px' }, `no later step bears on ${lens}`)));
+    } else out.push(h('div', { style: 'margin-top:8px' }, idx.map((i) => evRow(i))));
+    if (idx.length && tl.hyp.length > 1) {
+      const m = matrix(tl, idx), cell = (v) => h('td', { style: `color:${v === 'contradict' ? th.contradict : v ? th.support : '#4a5567'}`, title: v ? v + 's' : 'does not address' }, v === 'contradict' ? '−' : v ? '+' : '·');
+      out.push(h('details', {}, h('summary', { style: 'cursor:pointer;color:#9aa6b8;margin-top:8px' }, 'How each hypothesis reads these events'),
+        h('table', { class: 'tp-mx' }, h('tr', {}, h('th', {}, ''), m.hypotheses.map((id) => h('th', { style: id === lens ? 'color:#fff' : '' }, id))),
+          m.rows.map((row) => h('tr', {}, h('td', {}, s.rows[row.i].id || '·'), row.cells.map(cell))))));
+    }
+    return out;
+  }
   function renderSide() {
-    const steps = s.narrative.steps, k = tl.view.step, st = steps[k];
+    const story = tl.story(), steps = tl.steps(), k = tl.view.step, st = steps[k];
     otherEl = null;
     const nav = h('div', { class: 'tp-nav' },
       h('button', { onclick: () => go(Math.max(0, k - 1)) }, '‹ Back'), h('button', { onclick: () => go(k + 1) }, k < 0 ? 'Start walkthrough ›' : 'Next ›'),
       h('span', {}, k < 0 ? `${steps.length} steps` : `${k + 1} / ${steps.length}`), k >= 0 ? h('button', { onclick: () => tl.leaveStep(), title: 'Keep the view, drop the step focus' }, 'Explore freely') : null);
-    const narr = steps.length || s.meta.blurb ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'),
+    const picker = tl.stories.length > 1 ? h('label', { style: 'display:flex;gap:6px;align-items:center;color:#9aa6b8;margin-bottom:6px' }, 'Walkthrough',
+      sel(tl.stories.map((x) => [x.id, x.name + (x.generated ? ' (generated)' : '')]), story.id, switchStory)) : null;
+    const narr = steps.length || s.meta.blurb || picker ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'), picker,
       st ? [h('div', { class: 'tp-step-title' }, st.title), h('div', { class: 'tp-step-text' }, st.text),
+        st.generated ? h('div', { style: 'margin-top:4px;color:#7c8798' }, 'Generated from this hypothesis’s claims; nobody wrote this text.') : null,
         st.asOf != null ? h('div', { style: 'margin-top:6px;color:#e0b34a' }, `Showing only evidence known by ${fmtTime(st.asOf, US.min)} UTC`) : null]
-        : h('div', { class: 'tp-step-text' }, s.meta.blurb || ''), steps.length ? nav : null,
-      st ? h('div', { style: 'margin-top:8px' }, (st.cites || []).map((id) => s.eventIds.get(id)).filter((i) => i !== undefined).map((i) => evRow(i))) : null) : null;
+        : h('div', { class: 'tp-step-text' }, story.generated ? `A walkthrough built from what ${story.hypothesis} claims about the evidence, in time order, ending with what it cannot explain.` : s.meta.blurb || ''), steps.length ? nav : null,
+      st ? lensNodes(st, steps, k) : null) : null;
 
     let detail = null;
     if (tl.view.selected >= 0) {
@@ -316,7 +405,7 @@ export function mountViewer(el, tl, opts = {}) {
       return h('div', { class: 'tp-cite', onclick: () => tl.select(p.i) }, h('i', {}, s.rows[p.i].id || '·'), h('span', {}, h('span', { class: 'tp-tag', style: `color:${col}` }, lab), p.w.what, p.w.where ? h('span', { class: 'tp-why' }, 'from: ' + p.w.where) : null)); })) : null;
 
     const maxW = Math.max(1, ...tl.hyp.map((x) => x.support + x.contradict));
-    const hyps = tl.hyp.length ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Competing hypotheses'), tl.hyp.map((x) =>
+    const hyps = tl.hyp.length ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Competing hypotheses'), h('div', { style: 'color:#7c8798;margin-bottom:6px' }, 'Choose one to read the evidence through it. Your choice stays on while you step.'), tl.hyp.map((x) =>
       h('div', { class: 'tp-hyp' + (tl.view.hypothesis === x.id ? ' on' : ''), onclick: () => { tl.setHypothesis(tl.view.hypothesis === x.id ? null : x.id); hypSel.value = tl.view.hypothesis || ''; } },
         h('div', { style: 'font-weight:600' }, `${x.id} · ${x.name}`),
         h('div', { class: 'tp-hbar' }, h('div', { style: `width:${x.support / maxW * 100}%;background:${th.support}` }), h('div', { style: `width:${x.contradict / maxW * 100}%;background:${th.contradict}` })),
@@ -334,18 +423,22 @@ export function mountViewer(el, tl, opts = {}) {
     const legend = h('div', { class: 'tp-sec' }, h('h3', {}, 'Legend'), h('div', { class: 'tp-legend' },
       th.sev.map((c, i) => sw(c, 'sev ' + i)), sw('transparent', 'inferred', 'border:1.6px solid #9aa6b8;border-radius:50%'), sw('#9aa6b855', 'time uncertainty', 'width:22px;height:6px;border:1px solid #9aa6b8'),
       sw(th.edge, 'causal / order link', 'height:2px;width:18px'), sw(th.prov, 'provenance link', 'height:2px;width:18px'),
-      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw(th.conflict, 'contradiction')));
+      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw('transparent', 'not addressed by the hypothesis', 'border:1.6px dashed #7c8798;border-radius:50%'), sw('transparent', 'new since last seen', `border:1.6px solid ${th.fresh}`), sw(th.conflict, 'contradiction')));
     side.replaceChildren(...[narr, detail, related, clusters, gapSec, planSec, hyps, lintSec, legend].filter(Boolean));
     active().invalidate();
   }
 
-  const off = tl.on((what) => { if (what !== 'view') { renderSide(); renderPop(); trace.checked = tl.view.trace; } if (what === 'engine') engSel.value = tl.engine.name; });
+  const off = tl.on((what) => {
+    if (what === 'data') { s = tl.store; lint = lintNarrative(tl); hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t))); }
+    if (what !== 'view') { renderSide(); renderPop(); renderNote(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
+    if (what === 'engine') engSel.value = tl.engine.name;
+  });
   const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
-  setMode(opts.mode === '3d' ? '3d' : '2d'); renderSide();
+  setMode(opts.mode === '3d' ? '3d' : '2d'); renderSide(); renderNote();
 
   return {
-    setMode, go, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
+    setMode, go, setStory: switchStory, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
     destroy() { cancelAnimationFrame(anim); off(); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }

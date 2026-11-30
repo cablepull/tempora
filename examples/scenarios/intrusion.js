@@ -189,6 +189,19 @@ export function build(seed = 7, scale = 1) {
       ['a1', '+', 2, 'phish imitates the MSP'], ['m1', '+', 2, 'MSP session 13 h before svc.sql was first used'], ['c4', '+', 1],
       ['m2', '-', 2, 'session closed, ticket-linked, nothing after'], ['b1', '-', 3, 'entry was mreyes over VPN'], ['b4', '-', 2, 'Kerberoasting ran as mreyes, days before the MSP session'], ['a4', '-', 2]]);
 
+  // Further claims, so each hypothesis accounts for the evidence the walkthrough relies on.
+  b.claim('H1', 'a1', '+', 2, 'lure sent from a lookalike domain')
+    .claim('H1', 'e3', '+', 2, 'a forged file time is anti-forensics by someone hiding an arrival')
+    .claim('H1', 'e2', '+', 1, 'exfiltration tool staged within minutes of first access')
+    .claim('H1', 'e10', '+', 2, 'bulk download from the same foreign address')
+    .claim('H1', 'f1', '+', 2, 'sensor stopped over a remote session')
+    .claim('H1', 'f6', '+', 2, 'deployed by group policy from the stolen admin account')
+    .claim('H2', 'f5', '+', 2, 'his account modified the group policy')
+    .claim('H2', 'e8', '-', 2, 'cloud access came from the foreign address')
+    .claim('H2', 'e3', '-', 1, 'an insider has no need to forge a file time on his own server')
+    .claim('H3', 'c3', '-', 1, 'credentials were dumped a day after the MSP session ended')
+    .claim('H3', 'e8', '-', 1, 'the foreign address is not an MSP address');
+
   // ---- narrative -----------------------------------------------------------------------------
   b.step('1. The call', 'At 06:05 a finance user reports files with a strange extension. By 08:00 incident response is retained. This view shows only what was known at 09:00 that morning: almost nothing.',
     ['03-14 02:00', '03-14 09:00'], ['f14', 'f15'], { asOf: '03-14 09:05', hyp: null })

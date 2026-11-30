@@ -94,6 +94,19 @@ tl.setTrace(true);             // follow the whole causal chain from the selecti
 tl.focus();                    // { set, why, edges, prov }: what is related, and why
 ```
 
+Live cases and hypotheses (0.3):
+
+```js
+const summary = tl.append({ events: [...], edges: [...], claims: [...] });   // atomic; never moves the reader
+summary.conclusions;           // what changed: new contradiction, ranking, evidence inside a gap, ...
+tl.notices();                  // new since acknowledge(): total, in view, connected to focus, on the hypothesis
+tl.setHypothesis('H2');        // read the evidence through H2; stays on while stepping
+tl.setStory('hyp:H2');         // the generated walkthrough for H2, landing on shared evidence
+relevance(tl, tl.cited(), 'H2');   // { support, contradict, silent, state }
+```
+
+How the parts interact is drawn in [docs/INTERACTIONS.md](docs/INTERACTIONS.md).
+
 ### From a CDN
 
 No install is needed. Pin a commit hash or a release tag:
@@ -131,7 +144,7 @@ dominated by the sort and is similar in both.
 
 ## Status
 
-Version 0.2. Not yet done: a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
+Version 0.3. Not yet done: authored hypothesis walkthroughs, several analysts on one case, a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
 in 3D (CPU projection today), touch gestures, a light theme switch in the viewer (the theme exists),
 TypeScript declarations, and importers for common formats (Plaso, Timesketch, CloudTrail).
 

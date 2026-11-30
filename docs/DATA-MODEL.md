@@ -63,6 +63,37 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
 }
 ```
 
+## Adding to a live case
+
+`timeline.append(patch)` takes the same shapes, plus two that only make sense for a change:
+
+```js
+timeline.append({
+  sources, entities, events, edges, gaps, clusters, hypotheses, steps,   // as above
+  claims:   [{ hypothesis, event, stance, weight, note }],               // one claim, added or replaced
+  withdraw: { events: [eventId] }                                        // removes events with their links and claims
+}, { now })                                                              // `now`: µs, default the current time
+```
+
+An event whose `id` already exists is a revision: its fields are merged over the old ones and it
+gets `revisedAt`. New events get `learnedAt = now` unless they carry their own. The call is atomic.
+It returns `{ at, added, addedIds, revised, withdrawn, moved, claims, conclusions }`, where
+`moved` lists every event whose final interval changed (`{ id, from, to }`) and `conclusions` is a
+list of `{ kind, message, events }` with `kind` one of `contradiction`, `resolved`, `confirmed`,
+`obtained`, `ranking`, `gap`, `gap-evidence`, `step`, `withdrawn`.
+
+`timeline.notices()` reports what is new since the reader last called `timeline.acknowledge()`:
+`{ total, inView, connected, hypothesis, conclusions, moved }`.
+
+## Walkthroughs and the hypothesis lens
+
+`timeline.stories` holds the investigation as written (`id: 'main'`) and one generated walkthrough
+per hypothesis (`id: 'hyp:<id>'`), built from that hypothesis's claims and ending with what it
+cannot explain. `setStory(id)` switches and keeps the reader's place by shared evidence.
+`setHypothesis(id)` during a step pins the reader's choice so later steps do not replace it;
+`followStory()` hands it back. `relevance(timeline, eventIndices, hypothesisId)` returns which of
+those events support the hypothesis, contradict it, or are not addressed by it.
+
 Check a dataset before building with `validate(dataset)`: it returns every problem at once, each
 with the path to the offending value. `Timeline.create` runs it too and keeps the result in
 `timeline.issues`. A machine-readable version of this format is in `dataset.schema.json`, and a

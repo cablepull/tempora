@@ -121,6 +121,8 @@ export class Builder {
     this.hypotheses.push({ id, name, summary, claims: claims.map(([event, s, weight, note]) => ({ event, stance: s === '-' ? 'contradict' : 'support', weight, note })) });
     return this;
   }
+  /** Add one claim to an existing hypothesis. sign: '+' supports, '-' contradicts. */
+  claim(hyp, event, sign, weight, note) { this.#ev(event); const h = this.hypotheses.find((x) => x.id === hyp); if (!h) throw new Error(`unknown hypothesis ${hyp}`); h.claims.push({ event, stance: sign === '-' ? 'contradict' : 'support', weight, note }); return this; }
   step(title, text, window, cites, o = {}) {
     this.steps.push({ title, text, window: [this.t(window[0]), this.t(window[1])], cites, hypothesis: o.hyp === undefined ? undefined : o.hyp,
       asOf: o.asOf ? this.t(o.asOf) : null, view: o.view || '2d', challenge: !!o.challenge, pivot: o.pivot });

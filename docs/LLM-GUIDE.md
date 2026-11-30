@@ -147,9 +147,13 @@ One per evidence item with its own clock: each host's log, each cloud log, each 
 - **clusters**: named sets of event ids (phases of an incident, a campaign, a burst). The reader
   can highlight one as a set.
 - **hypotheses**: at least two, including one you expect to reject. Record evidence against your
-  preferred hypothesis as carefully as evidence for it.
+  preferred hypothesis as carefully as evidence for it. Give each hypothesis one claim per event,
+  with a `note` saying why, for every event that bears on it. The claims do real work: the viewer
+  builds a walkthrough for each hypothesis from them, and tells a reader which evidence in any
+  step supports, contradicts or is not addressed by the hypothesis they chose.
 - **steps**: `title`, `text`, `window` (`[start, end]`, wide enough for every cited event) and
-  `cites` are all a step needs. `hypothesis` is an existing hypothesis id or `null`. `asOf` hides
+  `cites` are all a step needs. `hypothesis` is an existing hypothesis id or `null`; a step written for a hypothesis must cite at
+  least one event that hypothesis has a claim about. `asOf` hides
   evidence not yet known at that time. `challenge: true` marks a step that cites evidence against
   its own hypothesis on purpose.
 
@@ -251,6 +255,36 @@ This is `examples/minimal.json`. It builds with no errors and no warnings.
   ] }
 }
 ```
+
+## Live cases: adding evidence after the page is built
+
+Only when you are connected to a system that keeps producing evidence. `mount` returns the
+timeline; call `append` on it with a patch in the same shapes as the dataset. Nothing else about
+the dataset changes.
+
+```js
+const { timeline } = await mount('#app', dataset);
+
+const summary = timeline.append({
+  events: [{ id: 'e9', t: '2026-04-07T10:02:11Z', source: 'edr', entity: 'ws7', kind: 'process', label: 'rclone.exe started', severity: 4 }],
+  edges:  [{ from: 'e5', to: 'e9', type: 'causal' }],
+  claims: [{ hypothesis: 'H1', event: 'e9', stance: 'support', weight: 2, note: 'exfiltration tool' }],
+});
+// summary: { added, revised, withdrawn, moved, conclusions: [{ kind, message, events }] }
+```
+
+| To do this | Put this in the patch |
+|---|---|
+| Add an event | a new object in `events` with an `id` not used before |
+| Correct an event | the same `id` in `events` with only the fields that changed |
+| Remove an event that was wrong | `withdraw: { events: ['e9'] }` |
+| Say how a hypothesis reads an event | `claims: [{ hypothesis, event, stance, weight, note }]` |
+| Add a link, gap, cluster member, source, entity, step | the usual object in `edges`, `gaps`, `clusters`, `sources`, `entities`, `steps` |
+
+Rules: give every appended event an `id`, so it can be corrected later. Send one patch per burst,
+not one per event. Add the claim in the same patch as the event it is about, or readers looking
+through that hypothesis are not told. `append` throws and changes nothing if the patch is
+malformed. Do not rebuild the page to add evidence: the reader would lose their place.
 
 ## Limits to state when relevant
 

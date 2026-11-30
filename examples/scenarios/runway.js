@@ -126,6 +126,14 @@ export function build(seed = 23, scale = 1) {
       ['w1', '+', 3, 'stop bar dark for 34 hours'], ['w2', '+', 1], ['l2', '+', 3, 'fault feedback not shown to the controller'], ['k1', '+', 3], ['k2', '+', 2], ['r1', '+', 2], ['n1', '+', 1, 'rerouting put freighters on D'], ['n2', '+', 1],
       ['t3', '-', 2, 'a complete readback would still have prevented it'], ['c2', '-', 2]]);
 
+  b.claim('H3', 'q2', '+', 2, 'the panel told the controller the stop bar was lit')
+    .claim('H3', 'q3', '+', 1, 'nothing on the taxiway told the crew to stop')
+    .claim('H3', 's1', '+', 2, 'the alert was raised and nobody heard it')
+    .claim('H3', 'l1', '+', 1, 'command state shown instead of lamp state')
+    .claim('H1', 'q3', '+', 1, 'the captain believed the runway was cleared')
+    .claim('H1', 'q1', '+', 1, 'no slowing at the holding point')
+    .claim('H2', 's1', '+', 1, 'the visual alert was on screen for nine seconds before the call');
+
   b.step('1. Twelve metres', 'An airliner on short final goes around over a freighter that is crossing the runway. Start with the last ninety seconds as the surface radar saw them: this is all investigators had the next morning.',
     ['01-17 21:42:20', '01-17 21:43:50'], ['p1', 'p2', 'p3'], { asOf: '01-18 10:30', hyp: null })
     .step('2. Who acted first', 'Flight data arrived two days later: the airliner descended to 58 feet. The crew called the traffic at 21:43:08.9 and the thrust levers moved at 21:43:09.6. The controller\'s go-around instruction begins at 21:43:10.1. Half a second separates them, which is more than the combined clock uncertainty of the two recorders. The crew saved it.',

@@ -194,6 +194,7 @@ export class WebGL3DRenderer {
       if (fl & F.INFERRED) this.#box(clear, xm, y, zl, size * 1.15, size * 1.15, size * 1.15, col, dim ? 0.1 : 0.5);
       else this.#box(dim ? clear : opaque, xm, y, zl, size, size, size, col, dim ? 0.14 : 1);
       if (fl & F.CONFLICT) this.#box(opaque, xm, y + size, zl, size * 1.6, 0.03, size * 1.6, hexRgb(th.conflict), 1);
+      if (sc.fresh.has(i)) this.#box(clear, xm, y, zl, size * 3.2, size * 3.2, size * 3.2, hexRgb(th.fresh), 0.3);   // new since last acknowledged
       const st = stanceOf(i);
       if (st) this.#box(opaque, xm, 0.012, zl, 0.26, 0.02, LANE_Z * 0.95, hexRgb(st.stance === 'contradict' ? th.contradict : th.support), 1);
       if (hot) {                                  // glow: nested translucent shells

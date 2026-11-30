@@ -170,6 +170,16 @@ export function build(seed = 31, scale = 1) {
       ['c5', '+', 1, 'some logging changes were routine'], ['e6', '+', 1, 'audit came back by itself'], ['f3', '+', 2, 'the node replacement has an ordinary explanation'],
       ['d5', '-', 3, 'sensor removed by hand'], ['d6', '-', 3], ['d8', '-', 3, 'StopLogging is a deliberate call'], ['e1', '-', 3, '38 GB left while three logs were off'], ['e2', '-', 2, 'the bill agrees with the flow logs'], ['e3', '-', 3]]);
 
+  b.claim('H1', 'a4', '+', 2, 'token created from the same new network')
+    .claim('H1', 'c1', '+', 2, 'pipeline changed with the stolen token')
+    .claim('H1', 'b8', '+', 2, 'database account used from a host it never uses')
+    .claim('H1', 'd6', '+', 2, 'auth.log emptied by hand')
+    .claim('H1', 'f1', '+', 2, 'privileged pod created with the stolen role')
+    .claim('H1', 'e4', '+', 1, 'snapshot calls hidden inside the logging gap')
+    .claim('H2', 'f1', '+', 1, 'created under a role she can assume')
+    .claim('H3', 'f1', '-', 2, 'a privileged host-level pod is not routine')
+    .claim('H3', 'c3', '-', 2, 'an environment dump uploaded to an unknown host');
+
   // ---- narrative -------------------------------------------------------------------------------
   const P = { pivot: 'source' };
   b.step('1. Nine days, fourteen holes', 'One lane per evidence source. Every hatched band is a stretch where that source has nothing. Red was destroyed or switched off, blue-grey was lost to ordinary operations or never collected, amber is a silence nobody declared. The list on the right is clickable.',

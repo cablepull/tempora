@@ -21,11 +21,12 @@
   <select id="scale" aria-label="Background volume">
     <option value="1">volume ×1</option><option value="4">volume ×4</option><option value="10">volume ×10</option>
   </select>
+  <button id="feed" hidden></button>
   <span class="note" id="note">All scenarios are fictional and generated in your browser.</span>
 </header>
 <div id="app"></div>
 <script type="module">
-import { Timeline, mountViewer } from '../src/index.js';
+import { Timeline, mountViewer, splitForReplay } from '../src/index.js';
 import { scenarios } from './scenarios/index.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +39,13 @@ let viewer = null;
 async function load() {
   const sc = scenarios.find((s) => s.id === $('scenario').value) || scenarios[0];
   const t0 = performance.now();
-  const ds = sc.build(undefined, Number($('scale').value));
+  let ds = sc.build(undefined, Number($('scale').value));
+  $('feed').hidden = true;
+  if (q.get('live')) {            // ?live=1: start with part of the case and add the rest in batches
+    const { initial, patches } = splitForReplay(ds, { batches: 6, keep: (e) => e.id == null });
+    if (patches.length) { ds = initial; const btn = $('feed'), label = () => { btn.textContent = patches.length ? `Add next batch of evidence (${patches.length} left)` : 'All evidence added'; btn.disabled = !patches.length; };
+      btn.hidden = false; label(); btn.onclick = () => { const p = patches.shift(); if (p) window.tempora.tl.append(p); label(); }; }
+  }
   const t1 = performance.now();
   const tl = await Timeline.create(ds, { engine: q.get('engine') || 'auto', wasm: await wasm });
   if (viewer) viewer.destroy();

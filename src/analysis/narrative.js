@@ -27,6 +27,11 @@ export function lintNarrative(tl) {
         if (c && c.stance === 'contradict' && !st.challenge) out.push({ level: 'warn', step: k, message: `"${st.title}" argues ${h.name} but cites ${id}, which contradicts it` });
       }
     }
+    // A step that argues a hypothesis should cite at least one event that hypothesis makes a claim about.
+    if (st.hypothesis && cites.length) {
+      const h = tl.hyp.find((x) => x.id === st.hypothesis);
+      if (h && !cites.some((id) => h.byEvent.has(s.eventIds.get(id)))) out.push({ level: 'warn', step: k, message: `"${st.title}" is written for ${h.id} but cites nothing ${h.id} makes a claim about` });
+    }
     if (inferredOnly) out.push({ level: 'warn', step: k, message: `"${st.title}" rests only on inferred events` });
   });
   for (let i = 0; i < s.n; i++) {

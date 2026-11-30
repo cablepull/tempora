@@ -92,6 +92,7 @@ export function validate(ds) {
 
   const hyps = ids(ds.hypotheses, 'hypotheses');
   if ((ds.hypotheses || []).length === 1) add('info', 'hypotheses', 'only one hypothesis: include at least one alternative');
+  (ds.hypotheses || []).forEach((h, i) => { const seen = new Set(); (h.claims || []).forEach((c, j) => { if (seen.has(c.event)) add('warn', `hypotheses[${i}].claims[${j}].event`, `${h.id} makes more than one claim about ${JSON.stringify(c.event)}; give each event one claim per hypothesis`); seen.add(c.event); }); });
   (ds.hypotheses || []).forEach((h, i) => (h.claims || []).forEach((c, j) => {
     if (!events.has(c.event)) add('error', `hypotheses[${i}].claims[${j}].event`, `claim references unknown event ${JSON.stringify(c.event)}`);
     if (!ENUMS.stance.includes(c.stance)) add('error', `hypotheses[${i}].claims[${j}].stance`, `stance must be one of ${ENUMS.stance.join(', ')}`);

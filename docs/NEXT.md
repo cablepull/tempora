@@ -7,86 +7,54 @@ Working list. Items move to a changelog when done.
 Every feature must work in the offline export: one HTML file, library and data inlined, no
 network. Known exceptions, which work offline as a snapshot only: live incident mode (needs a
 feed) and multi-analyst notes (a page cannot save into its own file; editing offline means
-exporting a new copy). Version 0.2 pages load from the CDN and do not yet meet this rule. Prerequisites not yet built: a single-file build, the WASM engine embedded
+exporting a new copy). Version 0.3 pages load from the CDN and do not yet meet this rule. Prerequisites not yet built: a single-file build, the WASM engine embedded
 as text, and a compact compressed encoding for large datasets.
 
-## Plan for 0.3: one idea of relevance, three uses
+## Done in 0.3: one idea of relevance, three uses
 
-The three matters below are one question asked from different places: what bears on what the
-reader cares about right now? So 0.3 adds a single computed answer in the library, for any set of
-events and any hypothesis: which events support, contradict or are not addressed; which are new
-since a given moment; and which changes alter a conclusion. The lens, the hypothesis walkthroughs
-and the live notices all read from it, so they cannot disagree.
+One computed answer to "what bears on what the reader cares about?" (`relevance`), used by the
+lens, the hypothesis walkthroughs and the live notices, so they cannot disagree. The interactions
+are drawn in `INTERACTIONS.md`.
 
-### The problem that started it
+- **`append` and the change summary.** Atomic; same id is a revision; `withdraw` removes. Returns
+  added, revised, withdrawn, moved and the conclusions that changed. Replaying a case through
+  `append` is tested to end in the same timeline as building it at once.
+- **The hypothesis lens.** A hypothesis chosen by hand stays on while stepping. Each step says how
+  many of its cited events support, contradict or are not addressed by it, lists each with the
+  reason, lists what the step leaves out, and says when the step was written for another
+  hypothesis. Three visual states on cited events. A relevance strip with "next step relevant
+  to". A table of cited events against all hypotheses.
+- **A generated walkthrough per hypothesis**, from its claims, grouped by cluster or closeness in
+  time, ending with what it cannot explain. Labelled as generated. Switching walkthrough keeps
+  the reader's place by shared evidence.
+- **Live notices.** Counter; "new" corner marks; per-lane counts; arrows for what is off screen;
+  dashed ghost at the old position of anything that moved; buttons for what is connected to the
+  focus and what bears on the lens hypothesis; conclusion lines that stay until marked as seen;
+  a threshold the reader sets. The view never moves on its own.
+- **New checks:** a step written for a hypothesis that cites nothing it claims; a hypothesis with
+  two claims about one event.
+- **Examples:** claims enriched in all four cases; `&live=1` on the example pages feeds a case in
+  batches.
 
-In 0.2 a walkthrough is one story, and each step names a hypothesis to display. If the reader
-switches hypothesis during a step, only the coloured rings change: the step text can then
-contradict the display (the intrusion case still says "Hypothesis H2 is ahead" while showing H1),
-and pressing Next silently replaces the reader's choice with the step's own.
+### Known limits of 0.3
 
-### Build order
+- `append` rebuilds the whole index: about 0.1 to 0.3 s per batch at 120 thousand events. Fine for
+  batches every few seconds, not for a stream of single events. Batch on the sending side.
+- "Since you last looked" is kept in the page only: it is per browser tab and is lost on reload.
+- In an as-of step, new evidence learned after the step's time is hidden like any other; the
+  counter still counts it.
+- Generated walkthrough text is the claim notes joined together. It reads as a list, not prose.
+- A new gap is reported; a declared gap being *removed* is not something `append` can express.
+- Live behaviour has only been exercised with a synthetic feed (a finished case replayed).
+- The 3D view marks new events but does not draw ghosts or off-screen arrows.
 
-1. **`append` and the change summary.** New events, links, gaps and claims go in; a summary comes
-   back: added, revised, withdrawn, moved, and what changed a conclusion. Built first so that
-   everything after it assumes the data can change. Designed for batches of any size.
-2. **The hypothesis lens.** A reader switches hypothesis to learn whether what they are looking at
-   matters to it, so switching answers exactly that and never moves them.
-   - A relevance line per step: "For H2: of the 7 events cited here, 2 support it, 3 contradict it,
-     2 it does not address", each listed with its reason. Silence is stated: "H3 makes no claim
-     about any evidence in this step."
-   - Three visual states for cited events: supports, contradicts, not addressed.
-   - What the step leaves out: events in view that the hypothesis claims but the step does not cite.
-   - The reader's choice sticks across steps; a step's own hypothesis is only the starting default.
-   - A relevance strip across the walkthrough (one marker per step), and "next step relevant to H2".
-   - A small table per step: cited events down, hypotheses across.
-   - Step text is labelled, not rewritten: "This step was written for H1."
-   - New check: a step that argues a hypothesis while citing nothing that hypothesis claims.
-3. **Hypothesis walkthroughs.** "The investigation" stays; each hypothesis also gets its own story.
-   - Generated by default from the hypothesis's claims: claimed events in time order, grouped into
-     steps by cluster or closeness in time, claim notes as text. Labelled as generated.
-   - Every one ends with what it cannot explain: contradicting evidence and unaddressed key events.
-   - Story and lens are separate controls. Choosing a hypothesis's story sets the lens to match;
-     the lens can still be changed inside any story.
-   - Moving between stories keeps the reader's place by shared evidence, and says where it landed.
-4. **Live notices.** When a live system adds material, tell the reader in rings, quiet to loud:
-
-   | Ring | Counts as relevant when it... | How the reader is told |
-   |---|---|---|
-   | Ambient | arrived at all | a counter |
-   | In view | falls in the window and lanes on screen | a "new" ring until acknowledged |
-   | Connected | links to the selection, cluster or current step | a badge on it |
-   | On the hypothesis | adds support or contradiction to the one being viewed | a change on its card |
-   | Changes a conclusion | see below | a banner that stays until read |
-
-   Conclusion changes: a new contradiction; an inferred event observed, tightened or broken; a gap
-   filled or opened; a collection-plan item obtained; hypothesis ranking changed; a walkthrough
-   step that no longer holds ("needs review").
-
-   Rules: never move the reader; point at what is off screen; never move evidence silently (show
-   a ghost of the old position and list it as "moved"); distinguish new, revised and withdrawn;
-   batch into one summary per burst; let the reader set the threshold. Default threshold: my
-   selection, my hypothesis, and conclusion changes.
-
-   "New since you last looked" reuses what the format already has (`learnedAt`, as-of), with a
-   marker per reader.
-
-### Deferred to 0.4
+## For 0.4
 
 - Authored hypothesis walkthroughs, checked for one-sidedness (a case for H2 that never mentions
   evidence contradicting H2 is flagged).
-- Several analysts on one case: "since you last looked" is per browser in 0.3.
+- Several analysts on one case; "since you last looked" per reader and kept across reloads.
+- Incremental `append` that does not rebuild the index.
 - The offline build.
-
-### Open questions and known risks
-
-- How the live system delivers (trickle or batches), and whether one reader or several.
-- Two controls on one screen, story and lens, may confuse; it needs trying on screen.
-- Generated walkthroughs are only as good as the claims. Some example hypotheses have few claims
-  and will read thin until enriched.
-- Live behaviour can only be tested here with a synthetic feed.
-- Nothing new is required of a model writing a dataset; the guide gains one short section on
-  `append`.
 
 ## Done in 0.2
 
