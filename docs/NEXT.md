@@ -38,6 +38,8 @@ Decisions: [adr/0001](adr/0001-evidence-standing-and-quiet-mode.md), [adr/0004](
   claim with no weight, and a step that asks for the hidden view. It also carries the data 0.5
   will read: asset claims, scopes, the incident window, and an asset that was checked and cleared.
 - **The DFIR skill is in the repository** under `skills/`.
+- **0.4.2:** floating panels have a ridged corner to drag for resizing, and the docked panel's
+  edge shows a grip.
 
 ### Known limits of 0.4
 

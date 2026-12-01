@@ -35,7 +35,12 @@ const CSS = `
 .tp-side-head b{color:#e6edf3;font-weight:600;margin-right:auto}.tp-side-head button{padding:2px 8px}
 .tp-side-body{flex:1;overflow:auto;min-height:0}
 .tp-side-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
-.tp-side.float{position:absolute;z-index:24;border:1px solid #2a3342;border-radius:10px;box-shadow:0 14px 40px #000a;resize:both;overflow:hidden;min-width:300px;min-height:220px;max-width:96%;max-height:94%}
+.tp-side-grip::after{content:'';position:absolute;left:3px;top:calc(50% - 18px);width:2px;height:36px;border-radius:2px;background:#5c6a80}.tp-side-grip:hover::after{background:#6ef3ff}
+.tp-corner{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;z-index:3;border-bottom-right-radius:9px;touch-action:none;
+  background:linear-gradient(135deg,transparent 0 46%,#5c6a80 46% 52%,transparent 52% 60%,#5c6a80 60% 66%,transparent 66% 74%,#5c6a80 74% 80%,transparent 80%)}
+.tp-corner:hover,.tp-corner.drag{background:linear-gradient(135deg,transparent 0 46%,#6ef3ff 46% 52%,transparent 52% 60%,#6ef3ff 60% 66%,transparent 66% 74%,#6ef3ff 74% 80%,transparent 80%);box-shadow:inset -2px -2px 0 #6ef3ff55}
+.tp-side:not(.float) .tp-corner{display:none}
+.tp-side.float{position:absolute;z-index:24;border:1px solid #2a3342;border-radius:10px;box-shadow:0 14px 40px #000a;overflow:hidden;min-width:300px;min-height:220px;max-width:96%;max-height:94%}
 .tp-side.float .tp-side-head{cursor:move}.tp-side.float .tp-side-grip{display:none}
 .tp-sec{padding:10px 12px;border-bottom:1px solid #1e2530}
 .tp-sec h3,.tp-pop h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7c8798;font-weight:600}
@@ -57,7 +62,7 @@ const CSS = `
 .tp-legend{display:flex;flex-wrap:wrap;gap:4px 12px;color:#9aa6b8}.tp-legend span{display:flex;align-items:center;gap:5px}
 .tp-sw{width:10px;height:10px;display:inline-block;flex:none}
 .tp-split{margin-top:6px;padding-top:6px;border-top:1px dashed #2a3342;color:#7c8798}
-.tp-pop{position:absolute;z-index:20;display:flex;flex-direction:column;min-width:300px;min-height:180px;max-width:96%;max-height:94%;background:#12161d;border:1px solid #3a4658;border-radius:8px;box-shadow:0 12px 40px #000a;resize:both;overflow:hidden}
+.tp-pop{position:absolute;z-index:20;display:flex;flex-direction:column;min-width:300px;min-height:180px;max-width:96%;max-height:94%;background:#12161d;border:1px solid #3a4658;border-radius:8px;box-shadow:0 12px 40px #000a;overflow:hidden}
 .tp-pop-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 9px;background:#1a212c;border-bottom:1px solid #2a3342;cursor:move;user-select:none}
 .tp-pop-head b{color:#fff;margin-right:auto}
 .tp-pop-body{flex:1;overflow:auto;padding:10px 12px 14px;font-size:13px;line-height:1.5}
@@ -106,7 +111,16 @@ export function mountViewer(el, tl, opts = {}) {
   const sideBtn = h('button', { onclick: () => (sideState.floating ? dockSide() : detachSide()) });
   const fontBtn = (d, t, title) => h('button', { title, onclick: () => { sideState.font = Math.max(11, Math.min(20, sideState.font + d)); side.style.fontSize = sideState.font + 'px'; } }, t);
   const sideHead = h('div', { class: 'tp-side-head' }, h('b', {}, 'Case panel'), fontBtn(-1, 'A−', 'Smaller text'), fontBtn(1, 'A+', 'Larger text'), sideBtn);
+  // A ridged corner you can see and grab: drag it to resize a floating panel.
+  const corner = (target, min = [300, 220]) => { const c = h('div', { class: 'tp-corner', title: 'Drag to resize' }); let d = null;
+    c.addEventListener('pointerdown', (ev) => { d = { x: ev.clientX, y: ev.clientY, w: target.offsetWidth, h: target.offsetHeight }; c.classList.add('drag'); c.setPointerCapture(ev.pointerId); ev.preventDefault(); ev.stopPropagation(); });
+    c.addEventListener('pointermove', (ev) => { if (!d) return; const b = root.getBoundingClientRect();
+      target.style.width = Math.max(min[0], Math.min(b.width - target.offsetLeft - 4, d.w + ev.clientX - d.x)) + 'px';
+      target.style.height = Math.max(min[1], Math.min(b.height - target.offsetTop - 4, d.h + ev.clientY - d.y)) + 'px'; });
+    const end = () => { d = null; c.classList.remove('drag'); }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    return c; };
   const side = h('aside', { class: 'tp-side' }, sideGrip, sideHead, sideBody);
+  side.append(corner(side));
   function placeSide() {
     const f = sideState.floating; side.classList.toggle('float', f);
     sideBtn.textContent = f ? 'Dock' : 'Detach'; sideBtn.title = f ? 'Put the panel back beside the timeline' : 'Float the panel over the timeline, to move and resize it';
@@ -363,7 +377,7 @@ export function mountViewer(el, tl, opts = {}) {
     if (pop) return renderPop();
     const head = h('div', { class: 'tp-pop-head' }), body = h('div', { class: 'tp-pop-body' });
     pop = h('div', { class: 'tp-pop', style: `left:${popState.x}px;top:${popState.y}px;width:${popState.w}px;height:${popState.h}px` }, head, body);
-    pop.head = head; pop.body = body; root.append(pop);
+    pop.head = head; pop.body = body; pop.append(corner(pop, [320, 200])); root.append(pop);
     let d = null;
     head.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button,label,input')) return; d = { x: ev.clientX - pop.offsetLeft, y: ev.clientY - pop.offsetTop }; head.setPointerCapture(ev.pointerId); });
     head.addEventListener('pointermove', (ev) => { if (!d) return; const b = root.getBoundingClientRect();
