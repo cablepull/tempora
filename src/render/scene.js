@@ -3,25 +3,27 @@
 // about what is on screen. Level of detail is decided per lane: a quiet lane shows individual
 // events while a busy lane next to it shows density bins.
 import { FLAG } from '../core/store.js';
+import { tier, corroboration, originOf, linchpins } from '../analysis/standing.js';
 
 export const DEFAULTS = { binPx: 5, detailLimit: 90, maxRows: 3, markPx: 9, maxEdges: 1500 };
 
 export function buildScene(tl, width, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   const s = tl.store, eng = tl.engine, { t0, t1 } = tl.view;
-  const lanes = tl.pivot.lanes, nL = lanes.length, lane = tl.pivot.lane;
+  // When the view hides, lanes with nothing left are folded: they sort last and are not drawn.
+  const allL = tl.pivot.lanes.length, nL = tl.pivot.shown ?? allL, lanes = nL === allL ? tl.pivot.lanes : tl.pivot.lanes.slice(0, nL), lane = tl.pivot.lane;
   const bins = Math.max(1, Math.floor(width / o.binPx));
   const agg = eng.aggregate(t0, t1, bins);
 
-  const laneTotal = new Uint32Array(nL), laneDetail = new Uint8Array(nL);
+  const laneTotal = new Uint32Array(allL), laneDetail = new Uint8Array(allL);
   let maxBin = 1;
-  for (let L = 0; L < nL; L++) {
+  for (let L = 0; L < allL; L++) {
     let sum = 0;
     for (let b = 0, p = L * bins; b < bins; b++, p++) { const v = agg.total[p]; sum += v; if (v > maxBin) maxBin = v; }
     laneTotal[L] = sum; laneDetail[L] = sum <= o.detailLimit ? 1 : 0;
   }
 
-  const cap = nL * o.detailLimit * 2 + 2048;
+  const cap = allL * o.detailLimit * 2 + 2048;
   const q = eng.query(t0, t1, laneDetail, cap);
   const idx = Array.from(q.idx).sort((a, b) => s.tMin[a] - s.tMin[b] || a - b);
   const marks = Uint32Array.from(idx);
@@ -39,7 +41,7 @@ export function buildScene(tl, width, opts = {}) {
   if (hyp) for (const i of hyp.byEvent.keys()) must.add(i);
   // Live additions: what is new in view is drawn individually (up to a limit), what is new off
   // screen is counted per side, and each lane knows how many new events it holds in view.
-  const freshIdx = tl.freshIdx(), fresh = tl.freshSet(), ghosts = tl.ghostIdx(), freshLane = new Uint32Array(nL), freshOff = [0, 0];
+  const freshIdx = tl.freshIdx(), fresh = tl.freshSet(), ghosts = tl.ghostIdx(), freshLane = new Uint32Array(allL), freshOff = [0, 0];
   let shown = 0;
   for (const i of freshIdx) {
     if (tl.mask && !tl.mask[i]) continue;
@@ -72,9 +74,18 @@ export function buildScene(tl, width, opts = {}) {
     prov.push({ a, b, hot: hotProv.has(a + ':' + b) });
   }
 
-  const gaps = tl.gaps.filter((g) => g.t1 > t0 && g.t0 < t1);
+  const gaps = tl.gaps.filter((g) => g.t1 > t0 && g.t0 < t1 && g.lane < nL);
+
+  // Standing of what is drawn: the tier of the lens hypothesis's claim, independent sources
+  // behind claimed events, supplied data, and linchpins.
+  const stand = new Map(), lp = linchpins(tl).events;
+  for (const i of visible) {
+    const c = hyp && hyp.byEvent.get(i), o2 = originOf(s, i), pin = lp.has(i);
+    if (!c && !o2.supplied && !pin) continue;
+    stand.set(i, { tier: c ? tier(tl, c, i).tier : null, n: c || pin ? corroboration(tl, i).n : 1, supplied: o2.supplied, unverified: o2.unverified, linchpin: pin });
+  }
 
   return { t0, t1, width, bins, binPx: width / bins, lanes, lane, agg, laneTotal, laneDetail, maxBin,
-    marks, rows, pins, edges, prov, gaps, cited, focus, hyp, fresh, freshLane, freshOff, ghosts, truncated: q.count > cap,
+    marks, rows, pins, edges, prov, gaps, cited, focus, hyp, stand, folded: allL - nL, hidden: tl.hidden(), fresh, freshLane, freshOff, ghosts, truncated: q.count > cap,
     selected: tl.view.selected, store: s, FLAG, maxRows: o.maxRows, markPx: o.markPx };
 }

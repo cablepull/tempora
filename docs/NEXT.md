@@ -10,6 +10,35 @@ feed) and multi-analyst notes (a page cannot save into its own file; editing off
 exporting a new copy). Version 0.3 pages load from the CDN and do not yet meet this rule. Prerequisites not yet built: a single-file build, the WASM engine embedded
 as text, and a compact compressed encoding for large datasets.
 
+## Done in 0.4: how much each mark deserves, and a quiet view
+
+Decisions: [adr/0001](adr/0001-evidence-standing-and-quiet-mode.md), [adr/0004](adr/0004-export-format.md).
+
+- **Tier** from the claim weight (0 to 3) times confidence, against movable thresholds; drawn as
+  ring style in 2D, plate width in 3D, and in the SVG export.
+- **Corroboration** per event (independent source groups, one hop, relays merged by `feeds`) and
+  per hypothesis (counts by tier, sources).
+- **Origin** as a label with a `supplied` flag and `verified`; lanes can be grouped by it; a
+  warning when a hypothesis's direct support is all unverified supplied data.
+- **The View menu.** "Hide what is not relevant" is on by default and applies when the reader
+  chooses a hypothesis by hand. Lanes with nothing left are folded. The count of what is shown
+  is always in the toolbar. `Q` toggles it.
+- **Linchpins and evidence that does not distinguish**, computed.
+- **CSV export** of the view, from the menu, from code, and from the command line without a browser.
+- **A claim with no weight scores 0.** Sticky choices: what the reader sets by hand stays set.
+
+### Known limits of 0.4
+
+- The example cases all have a clear leading hypothesis, so none of them shows a linchpin. The
+  feature is tested on a constructed case only.
+- Claim weights in the examples were not re-graded one by one against the three tests.
+- Gap detection still runs on all events, so a detected silence is not affected by hiding. Good.
+  But a declared gap on a folded lane is not drawn, since the lane is not.
+- Collapsing empty time is not built. A hidden view over weeks shows a few marks far apart.
+- The check for records of the same moment with no `correlated` link is not built.
+- An event can carry many marks at once. This has only been looked at in screenshots.
+- Detected gaps in the CSV are those of the current lane grouping.
+
 ## Done in 0.3: one idea of relevance, three uses
 
 One computed answer to "what bears on what the reader cares about?" (`relevance`), used by the
@@ -52,8 +81,6 @@ are drawn in `INTERACTIONS.md`.
 
 Decisions are in [adr/](adr/README.md). This is the order, which can change.
 
-- **0.4, standing and the quiet view** (ADR 0001, 0004): tiers from the 0 to 3 weight,
-  corroboration, origin, the View menu, linchpins, CSV export.
 - **0.5, scopes and asset assessment** (ADR 0002, 0003): case, group and asset scopes; computed
   compromise status; the scope page, breadcrumb and drill stack. The page and breadcrumb are
   shown on an example and judged before the rest is built.

@@ -28,8 +28,15 @@ export class Builder {
 
   /** o: {off: clock offset µs, u: clock uncertainty µs, g: granularity µs, artifact, learned, note} */
   src(id, name, kind, o = {}) {
+    // Origin: who put the data in front of the investigation. People and third parties supply;
+    // everything else in these cases was collected directly.
+    const given = kind === 'human' || kind === 'third-party';
     const s = { id, name, kind, granularityUs: o.g || 0, artifact: o.artifact || name,
+      origin: o.origin || (kind === 'inference' ? 'Analyst inference' : kind === 'human' ? 'Reported by people' : kind === 'third-party' ? 'Supplied by a third party' : 'Collected by the investigation'),
       clock: { offsetUs: o.off || 0, uncertaintyUs: o.u || 0, note: o.note || '' } };
+    if (o.supplied ?? given) s.supplied = true;
+    if (o.verified) s.verified = o.verified;
+    if (o.feeds) s.feeds = o.feeds;
     this.sources.push(s); this.srcById.set(id, { ...s, learned: o.learned ? this.t(o.learned) : null });
     return this;
   }

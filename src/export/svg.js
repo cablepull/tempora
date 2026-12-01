@@ -17,7 +17,7 @@ export function exportSVG(tl, { width = 1400, theme = LIGHT, title } = {}) {
     `<defs><pattern id="hd" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${theme.gapDeclared}" stroke-width="1.2"/></pattern>`,
     `<pattern id="hs" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${theme.gapDetected}" stroke-width="1.2"/></pattern></defs>`,
     `<text x="10" y="16" font-size="13" font-weight="bold" fill="${theme.text}">${esc(title || s.meta.title || 'Timeline')}</text>`,
-    `<text x="10" y="30" fill="${theme.dim}">${fmtTime(sc.t0)} to ${fmtTime(sc.t1)} UTC · ${s.n} events · clocks ${s.applySkew ? 'corrected' : 'RAW'}</text>`];
+    `<text x="10" y="30" fill="${theme.dim}">${fmtTime(sc.t0)} to ${fmtTime(sc.t1)} UTC · ${s.n} events · clocks ${s.applySkew ? 'corrected' : 'RAW'}${sc.hidden.shown < sc.hidden.total ? ` · showing ${sc.hidden.shown} of ${sc.hidden.total} events` + (sc.hyp ? `, as ${sc.hyp.id}` : '') : ''}${tl.tiers.correlated !== 1.5 || tl.tiers.direct !== 2.5 ? ` · tier thresholds ${tl.tiers.correlated} and ${tl.tiers.direct}` : ''}</text>`];
   const tk = ticks(sc.t0, sc.t1, 10);
   for (const t of tk.ticks) o.push(`<line x1="${f(X(t))}" y1="${AX}" x2="${f(X(t))}" y2="${H - 24}" stroke="${theme.grid}"/><text x="${f(X(t) + 3)}" y="${H - 10}" fill="${theme.axis}">${fmtTick(t, tk.step)}</text>`);
   const logMax = Math.log(sc.maxBin + 1);
@@ -43,6 +43,9 @@ export function exportSVG(tl, { width = 1400, theme = LIGHT, title } = {}) {
     if (xb - xa > 3) o.push(`<rect x="${f(xa)}" y="${f(cy - 3)}" width="${f(xb - xa)}" height="6" fill="${col}" fill-opacity="0.25" stroke="${col}"${fl & (F.INFERRED | F.UNANCHORED) ? ' stroke-dasharray="3 3"' : ''}/>`);
     o.push(fl & F.KEY ? `<path d="M${f(xm)} ${f(cy - r - 1)}l${r + 1} ${r + 1}l${-r - 1} ${r + 1}l${-r - 1} ${-r - 1}z" fill="${fl & F.INFERRED ? theme.bg : col}" stroke="${col}"/>`
       : `<circle cx="${f(xm)}" cy="${f(cy)}" r="${r}" fill="${fl & F.INFERRED ? theme.bg : col}" stroke="${col}"/>`);
+    const cl = sc.hyp && sc.hyp.byEvent.get(i), sd = sc.stand.get(i);
+    if (cl) { const tr = sd ? sd.tier : null; o.push(`<circle cx="${f(xm)}" cy="${f(cy)}" r="${r + 3.5}" fill="none" stroke="${cl.stance === 'contradict' ? theme.contradict : theme.support}" stroke-width="${tr === 'direct' ? 3.2 : 1.5}"${tr === 'suspected' ? ' stroke-dasharray="1.5 3"' : !tr ? ' stroke-dasharray="1 5"' : ''}/>` + (sd && sd.n >= 2 && tr ? `<text x="${f(xm + r + 6)}" y="${f(cy + r + 8)}" font-weight="bold" fill="${cl.stance === 'contradict' ? theme.contradict : theme.support}">×${sd.n}</text>` : '')); }
+    if (sd && sd.supplied) o.push(`<path d="M${f(xm - r - 8)} ${f(cy - r - 8)}h7l-7 7z" fill="${sd.unverified ? 'none' : theme.supplied}" stroke="${theme.supplied}"/>`);
     if (fl & F.CONFLICT) o.push(`<path d="M${f(xm - 5)} ${f(cy - 5)}l10 10m0 -10l-10 10" stroke="${theme.conflict}" stroke-width="1.8"/>`);
     if (sc.cited.has(i) && id) o.push(`<text x="${f(xm + 7)}" y="${f(cy - 5)}" fill="${theme.text}" font-weight="bold">${esc(id)}</text>`);
     o.push('</g>');

@@ -63,6 +63,42 @@ A dataset is a plain object (JSON-compatible). Times are ISO-8601 strings (micro
 }
 ```
 
+## Standing: tier, corroboration, origin (0.4)
+
+Three separate answers to "how much does this mark deserve", each from one place.
+
+| Answer | From | Notes |
+|---|---|---|
+| Tier | `claims[].weight`, 0 to 3, times the event's `confidence` | `suspected` below `meta.tiers.correlated` (default 1.5), `correlated` below `meta.tiers.direct` (default 2.5), else `direct`. No weight or 0: no tier, scores 0 |
+| Corroboration | computed | distinct source groups among the event, events joined to it by `correlated` edges, and its provenance links, one hop. Sources joined by `feeds` are one group |
+| Origin | `sources[].origin` (label), `supplied` (true when someone else provided it), `verified: { by, how }` | an event may override its source. Absent origin is shown as "not stated" |
+
+Computed from the same scores: whether an event distinguishes between the hypotheses that
+address it (their signed scores differ by 1 or more), and linchpins (events, or all supplied
+data together, without which the leading hypothesis changes).
+
+API: `tier`, `corroboration`, `originOf`, `tally`, `distinguishes`, `linchpins`, `standingOf`
+from `src/index.js`; `timeline.setTiers({ correlated, direct })` moves thresholds for the session.
+
+## The quiet view and export (0.4)
+
+`timeline.view.quiet` is `{ hide, minTier, minSources, undistinguishing }`, changed with
+`timeline.setQuiet(patch)`. The view hides when `hide` is on (the default) and the reader chose
+the hypothesis by hand (`setHypothesis(id)`), or the current step has `quiet: "remove"`. Kept:
+events the hypothesis has a weighted claim about (supporting claims subject to the two minimums),
+every claim against it, contradicted events, linchpins, the selection with what it is linked to,
+and what the current step cites. Lanes with nothing left are folded. `timeline.hidden()` returns
+`{ shown, total, hiding }`.
+
+`timeline.viewState()` returns a small description of the view; `timeline.applyView(state)`
+restores it. `exportCSV(timeline)` writes what the view holds as relevant over the whole case:
+one row per record, `record_type` first (`view`, `event`, `gap`, `link`, `claim`). The format is
+fixed in [adr/0004-export-format.md](adr/0004-export-format.md). Without a browser:
+
+```
+node bin/tempora-csv.mjs case.json view.json > case.csv
+```
+
 ## Adding to a live case
 
 `timeline.append(patch)` takes the same shapes, plus two that only make sense for a change:

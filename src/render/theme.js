@@ -6,13 +6,13 @@ export const DARK = {
   bg: '#0e1116', panel: '#151a22', grid: '#2a3443', laneAlt: '#131820', text: '#d6dde8', dim: '#7c8798', axis: '#a9b4c6',
   sev: ['#7387a6', '#6f8fb8', '#58a6c9', '#e0b34a', '#ee8a3a', '#f0524f'],
   support: '#35d0a5', contradict: '#e860d6', cited: '#ffffff', select: '#ffe36e', conflict: '#ff3b30',
-  edge: '#b3c4de', hot: '#ffffff', prov: '#ffd166', fresh: '#6ef3ff', gapDeclared: '#f0524f', gapBenign: '#7d8fb3', gapDetected: '#e0b34a', group: ['#6f8fb8', '#35d0a5', '#e0b34a', '#c58af9', '#58a6c9', '#ee8a3a', '#9aa6b8'],
+  edge: '#b3c4de', hot: '#ffffff', prov: '#ffd166', fresh: '#6ef3ff', supplied: '#ff9f6b', gapDeclared: '#f0524f', gapBenign: '#7d8fb3', gapDetected: '#e0b34a', group: ['#6f8fb8', '#35d0a5', '#e0b34a', '#c58af9', '#58a6c9', '#ee8a3a', '#9aa6b8'],
 };
 export const LIGHT = {
   bg: '#ffffff', panel: '#f5f6f8', grid: '#e4e7ec', laneAlt: '#fafbfc', text: '#1b2230', dim: '#6b7585', axis: '#4a5565',
   sev: ['#9aa6b8', '#5f86b8', '#2f8fb5', '#c9951c', '#d96a14', '#d12f2c'],
   support: '#0f9d78', contradict: '#c22fb0', cited: '#000000', select: '#b58900', conflict: '#d10000',
-  edge: '#465873', hot: '#000000', prov: '#a86a00', fresh: '#007f8c', gapDeclared: '#d12f2c', gapBenign: '#5b6f96', gapDetected: '#c9951c', group: ['#5f86b8', '#0f9d78', '#c9951c', '#8a4fd6', '#2f8fb5', '#d96a14', '#6b7585'],
+  edge: '#465873', hot: '#000000', prov: '#a86a00', fresh: '#007f8c', supplied: '#b5470f', gapDeclared: '#d12f2c', gapBenign: '#5b6f96', gapDetected: '#c9951c', group: ['#5f86b8', '#0f9d78', '#c9951c', '#8a4fd6', '#2f8fb5', '#d96a14', '#6b7585'],
 };
 
 /**

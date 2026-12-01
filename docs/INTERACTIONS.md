@@ -1,6 +1,6 @@
 # Interactions
 
-How the parts of tempora talk to each other when a reader does something, as of 0.3. The diagrams
+How the parts of tempora talk to each other when a reader does something, as of 0.4. The diagrams
 are Mermaid and render on GitHub. They describe the code as it is; when an interaction changes,
 change its diagram in the same commit.
 
@@ -290,7 +290,104 @@ The reader sets the threshold in the notice bar: "what I am looking at" (default
 above; "everything" adds a button that frames all new evidence; "changed conclusions only" hides
 the two buttons.
 
-## 9. From dataset to pixels
+## 9. Choosing a hypothesis hides what it does not address
+
+Hiding applies only when the reader chose the hypothesis by hand, or a step asks for it. The
+choice stays set across steps. Decision and alternatives: [adr/0001](adr/0001-evidence-standing-and-quiet-mode.md).
+
+```mermaid
+sequenceDiagram
+  actor Reader
+  participant V as Viewer
+  participant T as Timeline
+  participant S as Standing and Relevance
+  participant E as Engine
+  participant R as Renderer
+  Reader->>V: choose H2, with Hide on and minimum strength correlated
+  V->>T: setHypothesis(H2)
+  T->>T: relevantSet()
+  T->>S: focus or relevance, tier, corroboration
+  S-->>T: events that stay
+  T->>T: add back contradictions, claims against, linchpins
+  T->>T: applyFilter: mask = other filters AND relevant set
+  T->>E: setMask(mask)
+  T-->>V: emit "hypothesis"
+  T-->>R: emit "hypothesis"
+  V->>T: hidden()
+  T-->>V: shown 38, total 119582
+  V->>V: toolbar: "showing 38 of 119,582 events"
+  R->>T: buildScene
+  Note over R: gaps drawn on every lane that still has events,<br/>lanes with nothing left folded to a line,<br/>the time axis unchanged
+  Reader->>V: select another event
+  V->>T: select(i)
+  T->>T: relevantSet() again, mask again
+  T-->>R: emit "select"
+```
+
+```mermaid
+flowchart TD
+  A[relevantSet] --> B{Hide on, and a hypothesis chosen by hand or a step asking?}
+  B -- no --> Z[Nothing is hidden]
+  B -- yes --> C[Every event the hypothesis has a claim about, weight above 0]
+  C --> D[Drop supporting claims below the minimum strength or minimum sources]
+  D --> E{Hide what does not distinguish?}
+  E -- yes --> F[Drop events every hypothesis scores alike]
+  E -- no --> G[Always add back]
+  F --> G
+  G --> G1[contradicted events and their counterparts]
+  G --> G2[claims against the hypothesis]
+  G --> G3[linchpins]
+  G --> G4[the selection and what it is linked to]
+  G --> G5[events the current step cites]
+  G1 --> N[Relevant set]
+  G2 --> N
+  G3 --> N
+  G4 --> N
+  G5 --> N
+```
+
+```mermaid
+flowchart TD
+  A[Claim on an event] --> B{Has a weight?}
+  B -- no, or 0 --> C[Scores 0. No tier. Hidden in the quiet view]
+  B -- yes --> D{Weight within 0 to 3?}
+  D -- no --> E[validate warns. Clamp for display only]
+  D -- yes --> F[score = weight x event confidence]
+  E --> F
+  F --> G{score >= tiers.direct?}
+  G -- yes --> H[Direct: solid heavy ring]
+  G -- no --> I{score >= tiers.correlated?}
+  I -- yes --> J[Correlated: solid thin ring]
+  I -- no --> K[Suspected: dotted ring]
+  H --> L[Colour from stance: support or contradict]
+  J --> L
+  K --> L
+  L --> M[Add xN when corroboration is 2 or more]
+  M --> N[Add origin tab when supplied: hollow if unverified, filled if verified]
+  N --> O[Add linchpin mark when the ranking depends on it]
+```
+
+## 10. Exporting the view
+
+```mermaid
+sequenceDiagram
+  actor Analyst
+  participant V as Viewer
+  participant T as Timeline
+  participant X as exportCSV
+  Analyst->>V: View menu, Export CSV
+  V->>T: viewState()
+  T-->>V: lens, thresholds, hide setting
+  V->>X: exportCSV(timeline)
+  X->>T: relevantSet(), or every event when nothing is hidden
+  X->>X: view rows, then events, gaps, links, claims
+  X->>X: quote, neutralise formulas, add byte-order mark
+  X-->>V: text
+  V-->>Analyst: download case-title.csv
+  Note over X: the same call under Node:<br/>dataset + view.json in, the same file out
+```
+
+## 11. From dataset to pixels
 
 Unchanged since 0.1 except for the stories and the fresh marks; kept here so the picture is whole.
 
@@ -304,9 +401,11 @@ flowchart LR
   SOL --> LD[engine.load: sort, base histogram, wide partition]
   LD --> HY[evaluateHypotheses]
   HY --> SR[stories: main plus generated]
-  SR --> PV[pivot to lanes, detectGaps]
-  PV --> FL[filter mask: as-of, severity, text]
-  FL --> SC[buildScene: bins, marks, pins, links, gaps, focus, fresh]
+  SR --> QV[relevant set: what the quiet view keeps]
+  QV --> SR2[standing: tiers, corroboration, linchpins]
+  SR2 --> FL[filter mask: as-of, severity, text, relevant set]
+  FL --> PV[pivot to lanes, fold empty lanes, detectGaps]
+  PV --> SC[buildScene: bins, marks, pins, links, gaps, focus, fresh]
   SC --> C2[Canvas 2D]
   SC --> G3[WebGL2 3D]
   SC --> SVG[SVG export]

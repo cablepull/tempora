@@ -8,6 +8,7 @@ import { evaluateHypotheses } from '../analysis/hypotheses.js';
 import { validate, ENUMS } from '../analysis/validate.js';
 import { generateWalkthrough } from '../analysis/walkthrough.js';
 import { lintNarrative } from '../analysis/narrative.js';
+import { DEFAULT_TIERS, tier, tierRank, corroboration, distinguishes, linchpins, originOf } from '../analysis/standing.js';
 
 // A shallow, list-by-list copy: the timeline owns its lists (so append can change them) while
 // event objects keep their identity, which is how selections and "new" marks survive a rebuild.
@@ -38,6 +39,11 @@ export class Timeline {
     if (!ENUMS.pivot.includes(this.view.pivot)) this.view.pivot = 'entity';
     this.issues = [];
     this.filter = { asOf: Infinity, minSev: 0, text: '', hideInferred: false };
+    // The quiet view (ADR 0001). `hide` removes what does not bear on a hypothesis the reader chose.
+    this.view.quiet = { hide: true, minTier: 'suspected', minSources: 1, undistinguishing: false };
+    const mt = store.meta.tiers;
+    this.tiers = mt && mt.correlated > 0 && mt.direct > mt.correlated ? { correlated: mt.correlated, direct: mt.direct } : { ...DEFAULT_TIERS };
+    this.hiding = false;
     this.stats = { solve: null, conflicts: [] };
     // Live additions: what arrived or moved since the reader last acknowledged.
     this.fresh = new Set(); this.freshClaims = []; this.ghosts = new Map(); this.changes = [];
@@ -102,11 +108,22 @@ export class Timeline {
     this.stories = [{ id: 'main', name: 'The investigation', steps: s.narrative.steps }, ...this.hyp.map((h) => generateWalkthrough(this, h))];
     if (!this.stories.some((x) => x.id === this.view.story)) { this.view.story = 'main'; this.view.step = -1; }
     this.dataRev++;
+    this.mask = null; this.hiding = false;
     this.applyPivot(); this.applyFilter();
   }
 
   applyPivot() {
-    this.pivot = this.store.pivot(this.view.pivot);
+    const p = this.pivot = this.store.pivot(this.view.pivot);
+    p.shown = p.lanes.length;
+    if (this.hiding && this.mask) {
+      // Lanes with nothing left are folded: moved below the rest and not drawn.
+      const m = this.mask, n = p.lanes.length, live = new Uint8Array(n);
+      for (let i = 0; i < m.length; i++) if (m[i]) live[p.lane[i]] = 1;
+      const order = [...p.lanes.keys()].sort((a, b) => live[b] - live[a] || a - b), to = new Uint32Array(n);
+      order.forEach((old, now) => { to[old] = now; });
+      for (let i = 0; i < p.lane.length; i++) p.lane[i] = to[p.lane[i]];
+      p.lanes = order.map((k) => p.lanes[k]); p.shown = live.reduce((a, b) => a + b, 0);
+    }
     this.engine.setLanes(this.pivot.lane, this.pivot.lanes.length);
     this.gaps = detectGaps(this);
   }
@@ -115,15 +132,76 @@ export class Timeline {
   applyFilter() {
     const f = this.filter, s = this.store;
     const text = f.text.trim().toLowerCase();
-    if (f.asOf === Infinity && !f.minSev && !text && !f.hideInferred) { this.mask = null; }
+    this._focusRev = -1;                           // selection may have changed since the last emit
+    const rel = this.relevantSet(), was = this.hiding;
+    this.hiding = !!rel;
+    if (f.asOf === Infinity && !f.minSev && !text && !f.hideInferred && !rel) { this.mask = null; }
     else {
       const m = this.mask = new Uint8Array(s.n);
       for (let i = 0; i < s.n; i++) {
-        m[i] = s.known[i] <= f.asOf && s.sev[i] >= f.minSev && !(f.hideInferred && (s.flags[i] & FLAG.INFERRED))
+        m[i] = (!rel || rel.has(i)) && s.known[i] <= f.asOf && s.sev[i] >= f.minSev && !(f.hideInferred && (s.flags[i] & FLAG.INFERRED))
           && (!text || (s.rows[i].label || '').toLowerCase().includes(text) || s.kinds.items[s.kind[i]].id.includes(text)) ? 1 : 0;
       }
     }
     this.engine.setMask(this.mask);
+    if (this.hiding || was) this.applyPivot();     // which lanes are folded depends on the mask
+  }
+
+  // ---- the quiet view --------------------------------------------------------------------------
+  /**
+   * What stays when the view hides, or null when nothing is hidden. The view hides when Hide is
+   * on and the reader chose a hypothesis by hand, or the current step asks (quiet: "remove").
+   * Kept: what the hypothesis has a weighted claim about (supporting claims subject to the
+   * minimum strength and sources), every claim against it, contradicted events, linchpins, the
+   * selection with what it is linked to, and what the current step cites.
+   */
+  relevantSet() {
+    const q = this.view.quiet, h = this.hyp && this.hyp.find((x) => x.id === this.view.hypothesis);
+    const st = this.view.step >= 0 ? this.steps()[this.view.step] : null;
+    if (!h || !((q.hide && this.view.lensPinned) || (st && st.quiet === 'remove'))) return null;
+    const set = new Set(), min = tierRank(q.minTier);
+    for (const [i, claim] of h.byEvent) {
+      const t = tier(this, claim, i);
+      if (!t.tier) continue;
+      if (claim.stance === 'contradict') { set.add(i); continue; }
+      if (tierRank(t.tier) < min || corroboration(this, i).n < q.minSources) continue;
+      if (q.undistinguishing) { const d = distinguishes(this, i); if (d && !d.distinguishes) continue; }
+      set.add(i);
+    }
+    const s = this.store;
+    for (const i of this.stats.conflicts) set.add(i);
+    for (const e of s.edges) if (e.violated) { set.add(e.a); set.add(e.b); }
+    for (const i of linchpins(this).events.keys()) set.add(i);
+    if (this.view.selected >= 0 || this.view.cluster) for (const i of this.focus().set) set.add(i);
+    if (st) for (const i of this.cited()) set.add(i);
+    return set;
+  }
+  /** Change the quiet view: { hide, minTier, minSources, undistinguishing }. Stays as set. */
+  setQuiet(patch) { Object.assign(this.view.quiet, patch); this.applyFilter(); this.emit('quiet'); }
+  /** Move the tier thresholds for this session. The dataset is not changed. */
+  setTiers(patch) { const t = { ...this.tiers, ...patch }; if (t.correlated > 0 && t.direct > t.correlated) { this.tiers = t; this.applyFilter(); this.emit('tiers'); } }
+  /** How much of the case the current view shows. */
+  hidden() {
+    const total = this.store.n; let shown = total;
+    if (this.mask) { shown = 0; for (let i = 0; i < total; i++) shown += this.mask[i]; }
+    return { shown, total, hiding: this.hiding };
+  }
+  /** The view as a small description: enough, with the dataset, to reproduce what is shown or exported. */
+  viewState() {
+    const v = this.view;
+    return { hypothesis: v.hypothesis, byHand: v.lensPinned, story: v.story, step: v.step, quiet: { ...v.quiet }, tiers: { ...this.tiers },
+      filter: { ...this.filter, asOf: this.filter.asOf === Infinity ? null : this.filter.asOf }, pivot: v.pivot, applySkew: this.store.applySkew };
+  }
+  /** Apply a description from viewState(). Unknown or missing parts are left as they are. */
+  applyView(vs = {}) {
+    if (vs.tiers && vs.tiers.correlated > 0 && vs.tiers.direct > vs.tiers.correlated) this.tiers = { ...vs.tiers };
+    if (vs.quiet) Object.assign(this.view.quiet, vs.quiet);
+    if (vs.filter) Object.assign(this.filter, vs.filter, { asOf: vs.filter.asOf == null ? Infinity : vs.filter.asOf });
+    if (vs.pivot && ENUMS.pivot.includes(vs.pivot)) this.view.pivot = vs.pivot;
+    if (vs.story && this.stories.some((x) => x.id === vs.story)) this.view.story = vs.story;
+    if (vs.step != null && vs.step >= 0 && this.steps()[vs.step]) this.view.step = vs.step;
+    if (vs.hypothesis !== undefined) { this.view.hypothesis = this.hyp.some((h) => h.id === vs.hypothesis) ? vs.hypothesis : null; this.view.lensPinned = !!(vs.byHand && this.view.hypothesis); }
+    this.applyPivot(); this.applyFilter(); this.emit('quiet');
   }
   setFilter(patch) { Object.assign(this.filter, patch); this.applyFilter(); this.emit('filter'); }
 
@@ -147,11 +225,11 @@ export class Timeline {
   pan(dt) { this.setView(this.view.t0 + dt, this.view.t1 + dt); }
   fit() { const [lo, hi] = this.store.range, p = (hi - lo) * 0.02; this.setView(lo - p, hi + p); }
 
-  select(i) { this.view.selected = i; if (i >= 0) this.view.cluster = null; this.emit('select'); }
+  select(i) { this.view.selected = i; if (i >= 0) this.view.cluster = null; if (this.hiding) this.applyFilter(); this.emit('select'); }
   /** Highlight a declared cluster as a set (clears any single selection). */
-  selectCluster(id) { this.view.cluster = id; this.view.selected = -1; this.emit('select'); }
+  selectCluster(id) { this.view.cluster = id; this.view.selected = -1; if (this.hiding) this.applyFilter(); this.emit('select'); }
   /** When on, a selection's related set follows the whole causal chain, not only direct links. */
-  setTrace(on) { this.view.trace = !!on; this.emit('select'); }
+  setTrace(on) { this.view.trace = !!on; if (this.hiding) this.applyFilter(); this.emit('select'); }
 
   // ---- stories and the hypothesis lens ----------------------------------------------------------
   /** The walkthrough being followed: the investigation, or the generated case for one hypothesis. */
@@ -164,7 +242,8 @@ export class Timeline {
    */
   setHypothesis(id, { pin = true } = {}) {
     this.view.hypothesis = id && this.hyp.some((h) => h.id === id) ? id : null;
-    this.view.lensPinned = pin && this.view.step >= 0;
+    this.view.lensPinned = !!(pin && this.view.hypothesis);     // what the reader sets by hand stays set
+    this.applyFilter();
     this.emit('hypothesis');
   }
   /** Give the lens back to the walkthrough: each step shows the hypothesis it was written for. */
@@ -172,6 +251,7 @@ export class Timeline {
     this.view.lensPinned = false;
     const st = this.steps()[this.view.step];
     if (st && st.hypothesis !== undefined) this.view.hypothesis = this.hyp.some((h) => h.id === st.hypothesis) ? st.hypothesis : null;
+    this.applyFilter();
     this.emit('hypothesis');
   }
 
@@ -193,8 +273,8 @@ export class Timeline {
         if (share > best || (share === best && dist < bestDist)) { best = share; bestDist = dist; land = k; }
       });
     }
-    this.view.story = to.id; this.view.lensPinned = false;
-    if (to.hypothesis) this.view.hypothesis = to.hypothesis;
+    this.view.story = to.id;
+    if (to.hypothesis && !this.view.lensPinned) this.view.hypothesis = to.hypothesis;     // a hypothesis chosen by hand stays
     if (land >= 0) this.goStep(land); else { this.view.step = -1; this.filter.asOf = Infinity; this.applyFilter(); this.emit('step'); }
     return land;
   }
@@ -212,7 +292,7 @@ export class Timeline {
     this.emit('step');
     return st;
   }
-  leaveStep() { this.view.step = -1; this.view.lensPinned = false; this.filter.asOf = Infinity; this.applyFilter(); this.emit('step'); }
+  leaveStep() { this.view.step = -1; this.filter.asOf = Infinity; this.applyFilter(); this.emit('step'); }
 
   /** Indices cited by the active step (empty when exploring freely). */
   cited() {
@@ -276,7 +356,9 @@ export class Timeline {
     return { iv, inferred, confirm, conflicts: new Set(this.stats.conflicts.map((i) => s.rows[i].id)),
       rank: [...this.hyp].sort((a, b) => b.score - a.score).map((h) => h.id),
       lint: new Map(lintNarrative(this).filter((l) => l.level !== 'info').map((l) => [l.message, l.step])),
-      gaps: this.gaps.map((g) => ({ ...g, laneKey: this.pivot.lanes[g.lane].key })) };
+      gaps: this.gaps.map((g) => ({ ...g, laneKey: this.pivot.lanes[g.lane].key })),
+      tiers: new Map(this.hyp.flatMap((h) => [...h.byEvent].map(([i, c]) => [h.id + '|' + s.rows[i].id, tier(this, c, i).tier]))),
+      verified: new Map(s.sources.items.map((x) => [x.id, !!x.verified])) };
   }
 
   /**
@@ -372,6 +454,12 @@ export class Timeline {
       }
     }
     for (const { g, ids, n } of filled.values()) say('gap-evidence', `${n} new event${n === 1 ? ' falls' : 's fall'} inside a period that had no evidence (${g.kind === 'declared' ? g.sourceName || g.source : g.laneKey}).`, ids.slice(0, 12), { window: [g.t0, g.t1] });
+    for (const h of this.hyp) for (const [i, c] of h.byEvent) {
+      const id = store.rows[i].id, key = h.id + '|' + id; if (!before.tiers.has(key)) continue;
+      const was = before.tiers.get(key), now = tier(this, c, i).tier;
+      if (was !== now) say('standing', `${id} for ${h.id}: ${was || 'no weight'} to ${now || 'no weight'}.`, [id]);
+    }
+    for (const x of store.sources.items) if (before.verified.has(x.id) && before.verified.get(x.id) !== !!x.verified) say('standing', `${x.name || x.id} is ${x.verified ? 'now verified' : 'no longer marked as verified'}.`, []);
     for (const l of lintNarrative(this)) if (l.level !== 'info' && !before.lint.has(l.message)) say('step', `A walkthrough step needs review: ${l.message}`, [], { step: l.step });
 
     const summary = { at: now, added: added.length, revised: revised.map((r) => r.id), withdrawn, moved, conclusions,
@@ -410,7 +498,8 @@ export class Timeline {
       for (const i of idx) { const c = h.byEvent.get(i); if (c) { onHyp[c.stance === 'contradict' ? 'contradict' : 'support']++; onHyp.events.push(i); seen.add(s.rows[i].id); } }
       for (const c of this.freshClaims) if (c.hypothesis === h.id && !seen.has(c.event)) { const i = s.eventIds.get(c.event); if (i !== undefined) { onHyp[c.stance === 'contradict' ? 'contradict' : 'support']++; onHyp.events.push(i); seen.add(c.event); } }
     }
-    return { total: idx.length, inView, connected, hypothesis: h ? { id: h.id, ...onHyp } : null,
+    const hiddenNew = this.hiding && mask ? idx.filter((i) => !mask[i]).length : 0;
+    return { total: idx.length, hiddenNew, inView, connected, hypothesis: h ? { id: h.id, ...onHyp } : null,
       conclusions: this.changes.flatMap((c) => c.conclusions), moved: this.ghosts.size, batches: this.changes.length };
   }
   /** The reader has seen the additions: clear the "new" and "moved" marks and the change list. */
@@ -430,8 +519,9 @@ export class Timeline {
       causes: s.inn.get(i) || [], effects: s.out.get(i) || [],
       restsOn: s.restsOn.get(i) || [], supports: s.supports.get(i) || [], wouldConfirm: row.wouldConfirm || [],
       clusters: s.clusters.filter((c) => c.idx.includes(i)),
+      origin: originOf(s, i), corroboration: corroboration(this, i), distinguishes: distinguishes(this, i), linchpin: linchpins(this).events.get(i) || null,
       fresh: this.fresh.has(row), revised: row.revisedAt != null, movedFrom: this.ghosts.get(row) || null,
-      stances: this.hyp.map((h) => ({ id: h.id, name: h.name, claim: h.byEvent.get(i) || null })).filter((x) => x.claim),
+      stances: this.hyp.map((h) => ({ id: h.id, name: h.name, claim: h.byEvent.get(i) || null })).filter((x) => x.claim).map((x) => ({ ...x, ...tier(this, x.claim, i) })),
     };
   }
 }

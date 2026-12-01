@@ -11,7 +11,8 @@ export const ENUMS = {
   gapCause: ['tamper', 'outage', 'retention', 'offline', 'not-collected', 'rollback', 'unknown'],
   stance: ['support', 'contradict'],
   view: ['2d', '3d'],
-  pivot: ['entity', 'source', 'kind', 'group'],
+  pivot: ['entity', 'source', 'kind', 'group', 'origin'],
+  quiet: ['remove'],
   confirmStatus: ['open', 'requested', 'obtained', 'unavailable'],
 };
 
@@ -37,6 +38,19 @@ export function validate(ds) {
     const c = s.clock || {};
     if (c.offsetUs && !c.note) add('warn', `sources[${i}].clock.note`, `source "${s.id}" has a clock offset with no note saying how it was measured`);
   });
+  // Origin and relays (0.4).
+  const feedsOf = new Map((ds.sources || []).map((s) => [s.id, s.feeds]));
+  (ds.sources || []).forEach((s, i) => {
+    if (s.feeds != null) {
+      if (!sources.has(s.feeds)) add('error', `sources[${i}].feeds`, `source "${s.id}" feeds from unknown source ${JSON.stringify(s.feeds)}`);
+      else { const seen = new Set([s.id]); for (let k = s.feeds; k != null; k = feedsOf.get(k)) { if (seen.has(k)) { add('error', `sources[${i}].feeds`, `source "${s.id}" is in a feeds loop`); break; } seen.add(k); } }
+    }
+    for (const [k, v] of [['origin', s.origin], ['supplied', s.supplied]]) if (v != null && typeof v !== (k === 'origin' ? 'string' : 'boolean')) add('error', `sources[${i}].${k}`, k === 'origin' ? 'origin is a text label' : 'supplied is true or false');
+    if (s.verified != null && (typeof s.verified !== 'object' || !s.verified.how)) add('warn', `sources[${i}].verified`, `source "${s.id}": verified needs { by, how }, saying what it was checked against`);
+  });
+  const noOrigin = (ds.sources || []).filter((s) => s.origin == null && s.supplied == null).length;
+  if (noOrigin && (ds.sources || []).length) add('info', 'sources', `${noOrigin} source${noOrigin === 1 ? ' does' : 's do'} not say where the data came from; add origin (a label) and supplied: true where someone else provided it`);
+  if (ds.meta && ds.meta.tiers != null) { const t = ds.meta.tiers; if (typeof t !== 'object' || !(t.correlated > 0) || !(t.direct > t.correlated)) add('error', 'meta.tiers', 'meta.tiers needs { correlated, direct } with 0 < correlated < direct'); }
   (ds.entities || []).forEach((e, i) => { if (!e.name) add('info', `entities[${i}].name`, `entity "${e.id}" has no name; its id is shown instead`); });
 
   const events = new Map();
@@ -96,6 +110,9 @@ export function validate(ds) {
   (ds.hypotheses || []).forEach((h, i) => (h.claims || []).forEach((c, j) => {
     if (!events.has(c.event)) add('error', `hypotheses[${i}].claims[${j}].event`, `claim references unknown event ${JSON.stringify(c.event)}`);
     if (!ENUMS.stance.includes(c.stance)) add('error', `hypotheses[${i}].claims[${j}].stance`, `stance must be one of ${ENUMS.stance.join(', ')}`);
+    if (c.weight == null) add('info', `hypotheses[${i}].claims[${j}].weight`, `${h.id}'s claim about ${JSON.stringify(c.event)} has no weight, so it scores 0 and is hidden in the quiet view; use 1 (suspected), 2 (correlated) or 3 (direct)`);
+    else if (typeof c.weight !== 'number' || c.weight < 0 || c.weight > 3) add('warn', `hypotheses[${i}].claims[${j}].weight`, `weight ${JSON.stringify(c.weight)} is outside 0 to 3: 1 suspected, 2 correlated, 3 direct, 0 supports nothing`);
+    else if (c.weight >= 3 && events.has(c.event) && events.get(c.event).observed === false) add('info', `hypotheses[${i}].claims[${j}].weight`, `${h.id} makes a direct (3) claim about ${JSON.stringify(c.event)}, which is inferred; it will be drawn below direct`);
   }));
 
   ids(ds.clusters, 'clusters');
@@ -107,6 +124,7 @@ export function validate(ds) {
   ((ds.narrative && ds.narrative.steps) || []).forEach((st, i) => {
     const p = `narrative.steps[${i}]`;
     if (!st.title) add('warn', `${p}.title`, 'step has no title');
+    if (st.quiet != null && !ENUMS.quiet.includes(st.quiet)) add('error', `${p}.quiet`, `quiet must be "remove" or left out, got ${JSON.stringify(st.quiet)}`);
     if (st.view != null && !ENUMS.view.includes(String(st.view).toLowerCase())) add('error', `${p}.view`, `view must be "2d" or "3d", got ${JSON.stringify(st.view)}. It is ignored`);
     if (st.pivot != null && !ENUMS.pivot.includes(st.pivot)) add('error', `${p}.pivot`, `pivot must be one of ${ENUMS.pivot.join(', ')}, got ${JSON.stringify(st.pivot)}. It is ignored`);
     if (st.hypothesis != null && !hyps.has(st.hypothesis)) add('error', `${p}.hypothesis`, `unknown hypothesis ${JSON.stringify(st.hypothesis)}`);
@@ -115,6 +133,17 @@ export function validate(ds) {
     else if (!(time(st.window[0]) < time(st.window[1]))) add('error', `${p}.window`, 'window start must be before its end');
     if (st.asOf != null && (time(st.asOf) === undefined || Number.isNaN(time(st.asOf)))) add('error', `${p}.asOf`, 'asOf is not a parseable time');
     (st.cites || []).forEach((id, j) => { if (!events.has(id)) add('error', `${p}.cites[${j}]`, `step cites unknown event ${JSON.stringify(id)}`); });
+  });
+  // A hypothesis whose direct support all comes from data someone else supplied and nobody checked.
+  const srcById = new Map((ds.sources || []).map((s) => [s.id, s]));
+  (ds.hypotheses || []).forEach((h, i) => {
+    let direct = 0, weak = 0;
+    for (const c of h.claims || []) {
+      const e = events.get(c.event); if (!e || c.stance === 'contradict' || !(c.weight >= 3) || e.observed === false) continue;
+      const src = srcById.get(e.source) || {}; direct++;
+      if ((e.supplied ?? src.supplied) && !(e.verified ?? src.verified)) weak++;
+    }
+    if (direct && weak === direct) add('warn', `hypotheses[${i}]`, `all ${direct} of ${h.id}'s direct claims rest on supplied data that has not been verified`);
   });
   return out;
 }

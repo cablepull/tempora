@@ -63,7 +63,8 @@ microseconds since the Unix epoch. Durations are numbers in microseconds: one se
 ```js
 {
   meta:       { title, blurb, defaultPivot },           // defaultPivot: "entity" | "source"
-  sources:    [ { id, name, kind, artifact, granularityUs, clock: { offsetUs, uncertaintyUs, note } } ],
+  sources:    [ { id, name, kind, artifact, granularityUs, clock: { offsetUs, uncertaintyUs, note },
+                  origin, supplied, verified: { by, how }, feeds } ],
   entities:   [ { id, name, type, group } ],
   events:     [ { id, entity, source, label, kind, sev,
                   t,                // OR tMin + tMax, OR t: null
@@ -84,6 +85,7 @@ microseconds since the Unix epoch. Durations are numbers in microseconds: one se
 | `edges[].type` | `"causal"`, `"before"`, `"correlated"` |
 | `gaps[].cause` | `"tamper"`, `"outage"`, `"retention"`, `"offline"`, `"not-collected"`, `"rollback"`, `"unknown"` |
 | `claims[].stance` | `"support"`, `"contradict"` |
+| `claims[].weight` | `1` suspected, `2` correlated, `3` direct. `0` or absent: supports nothing |
 | `wouldConfirm[].status` | `"open"`, `"requested"`, `"obtained"`, `"unavailable"` |
 | `steps[].view` | `"2d"`, `"3d"`. Omit unless a step needs 3D |
 | `steps[].pivot` | `"entity"`, `"source"`, `"kind"`, `"group"`. Omit to keep the current lanes |
@@ -103,6 +105,10 @@ One per evidence item with its own clock: each host's log, each cloud log, each 
 | `clock.offsetUs` | when known | source clock minus true time. Two minutes fast is `120000000` |
 | `clock.uncertaintyUs` | with an estimate | how wrong the offset could be |
 | `clock.note` | with any offset | how the offset was measured |
+| `origin` | recommended | a label for where the data came from: `"EDR console export"`, `"VPN log from client IT"` |
+| `supplied` | when true | `true` if someone other than the investigator provided it (a client export, a user's screenshot, an interview) |
+| `verified` | if checked | `{ by, how }`: what supplied data was checked against |
+| `feeds` | for relays | id of the source this one only forwards (a SIEM relaying a firewall), so it is not counted as a second witness |
 
 ### entities
 
@@ -140,7 +146,8 @@ One per evidence item with its own clock: each host's log, each cloud log, each 
 
 - **edges**: `causal` and `before` are enforced as ordering constraints. Use them only where the
   order is logically required. `correlated` is association only (the same activity seen by two
-  sources). `maxGapUs` pins two records of the same moment together.
+  sources). **Link every pair of records of the same activity with `correlated`**: the number of
+  independent sources behind an event is counted from these links and shown to the reader. `maxGapUs` pins two records of the same moment together.
 - **gaps**: `source`, `t0`, `t1`, `cause`, `reason` all required. Set `entity` only if the gap is
   specific to one entity. Use `"tamper"` only when evidence was destroyed or switched off on
   purpose, and `"unknown"` when you do not know why.
@@ -148,7 +155,12 @@ One per evidence item with its own clock: each host's log, each cloud log, each 
   can highlight one as a set.
 - **hypotheses**: at least two, including one you expect to reject. Record evidence against your
   preferred hypothesis as carefully as evidence for it. Give each hypothesis one claim per event,
-  with a `note` saying why, for every event that bears on it. The claims do real work: the viewer
+  with a `note` saying why, for every event that bears on it. Set `weight` by these tests, not by
+  feel: **3 direct**, the record itself shows what the hypothesis asserts and no inference is
+  needed; **2 correlated**, it does not show it, but an independent source agrees or it is hard
+  to explain otherwise; **1 suspected**, it fits, and would fit a competing hypothesis about as
+  well. The same scale applies to contradicting claims. Never give 3 to a claim about an inferred
+  event. A claim with no weight counts for nothing and is hidden from the reader's focused view. The claims do real work: the viewer
   builds a walkthrough for each hypothesis from them, and tells a reader which evidence in any
   step supports, contradicts or is not addressed by the hypothesis they chose.
 - **steps**: `title`, `text`, `window` (`[start, end]`, wide enough for every cited event) and
@@ -192,13 +204,13 @@ This is `examples/minimal.json`. It builds with no errors and no warnings.
 {
   "meta": { "title": "Minimal example: a phishing download", "blurb": "Fictional. Eight events that use every part of the dataset format.", "defaultPivot": "entity" },
   "sources": [
-    { "id": "mail", "name": "Mail gateway log", "kind": "cloud", "artifact": "gateway trace export", "granularityUs": 1000000 },
-    { "id": "proxy", "name": "Web proxy log", "kind": "network", "artifact": "proxy access.log", "granularityUs": 1000000 },
-    { "id": "edr", "name": "Endpoint telemetry", "kind": "endpoint", "artifact": "EDR export, LAPTOP-22" },
-    { "id": "fw", "name": "Firewall log", "kind": "network", "artifact": "firewall syslog", "granularityUs": 1000000,
+    { "id": "mail", "name": "Mail gateway log", "kind": "cloud", "origin": "Collected by the investigation", "artifact": "gateway trace export", "granularityUs": 1000000 },
+    { "id": "proxy", "name": "Web proxy log", "kind": "network", "origin": "Collected by the investigation", "artifact": "proxy access.log", "granularityUs": 1000000 },
+    { "id": "edr", "name": "Endpoint telemetry", "kind": "endpoint", "origin": "Collected by the investigation", "artifact": "EDR export, LAPTOP-22" },
+    { "id": "fw", "name": "Firewall log", "kind": "network", "origin": "Collected by the investigation", "artifact": "firewall syslog", "granularityUs": 1000000,
       "clock": { "offsetUs": 120000000, "uncertaintyUs": 2000000, "note": "Firewall clock 2 minutes fast, measured against endpoint telemetry for the same connection." } },
-    { "id": "whois", "name": "Domain registration record", "kind": "enrichment", "artifact": "WHOIS lookup", "granularityUs": 86400000000 },
-    { "id": "helpdesk", "name": "Helpdesk tickets", "kind": "human", "artifact": "ticket export", "granularityUs": 60000000 },
+    { "id": "whois", "name": "Domain registration record", "kind": "enrichment", "origin": "Public lookup", "artifact": "WHOIS lookup", "granularityUs": 86400000000 },
+    { "id": "helpdesk", "name": "Helpdesk tickets", "kind": "human", "origin": "Reported by the user", "supplied": true, "artifact": "ticket export", "granularityUs": 60000000 },
     { "id": "analyst", "name": "Analyst reasoning", "kind": "inference" }
   ],
   "entities": [
@@ -255,6 +267,15 @@ This is `examples/minimal.json`. It builds with no errors and no warnings.
   ] }
 }
 ```
+
+## What the reader does with it
+
+Nothing here needs code from you; it is why the fields above matter. When the reader chooses a
+hypothesis, the page hides everything that hypothesis makes no weighted claim about. Evidence
+gaps, contradicted events and evidence against the hypothesis always stay. Claims are drawn by
+tier (direct, correlated, suspected), with the number of independent sources, and supplied data
+is marked until verified. From the View menu the reader can export what they are looking at as
+CSV; `exportCSV(timeline)` returns the same text if you need it in code.
 
 ## Live cases: adding evidence after the page is built
 

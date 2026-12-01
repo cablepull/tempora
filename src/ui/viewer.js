@@ -8,9 +8,15 @@ import { fmtTime, fmtDuration, US } from '../core/time.js';
 import { DARK, gapColor, gapLabel } from '../render/theme.js';
 import { FLAG } from '../core/store.js';
 import { relevance, omitted, stepStates, matrix } from '../analysis/relevance.js';
+import { tier, tally, linchpins } from '../analysis/standing.js';
+import { exportCSV } from '../export/csv.js';
 
 const CSS = `
 .tp-root{position:relative;display:flex;flex-direction:column;height:100%;background:#0e1116;color:#d6dde8;font:12px/1.45 ui-sans-serif,system-ui,sans-serif}
+.tp-menu{position:absolute;z-index:30;top:100%;left:0;margin-top:4px;min-width:310px;background:#151a22;border:1px solid #2a3342;border-radius:8px;padding:10px 12px;display:none;flex-direction:column;gap:8px;box-shadow:0 10px 30px #0009}
+.tp-menu.open{display:flex}.tp-menu label{display:flex;gap:8px;align-items:center;justify-content:space-between;color:#c9d3e0}.tp-menu label.c{justify-content:flex-start}
+.tp-menu hr{border:0;border-top:1px solid #232b38;margin:2px 0;width:100%}.tp-menu small{color:#7c8798}
+.tp-count{color:#9aa6b8;cursor:pointer;white-space:nowrap}.tp-count.on{color:#e0b34a}
 .tp-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:7px 10px;background:#151a22;border-bottom:1px solid #1e2530}
 .tp-bar label{display:flex;gap:5px;align-items:center;color:#9aa6b8;white-space:nowrap}
 .tp-root select,.tp-root input[type=search],.tp-root button{background:#0e1116;color:#d6dde8;border:1px solid #2a3342;border-radius:5px;padding:3px 7px;font:inherit}
@@ -90,7 +96,7 @@ export function mountViewer(el, tl, opts = {}) {
   const stat = h('span', { class: 'tp-stat' });
   const b2 = h('button', { onclick: () => setMode('2d') }, '2D'), b3 = h('button', { onclick: () => setMode('3d') }, '3D');
   const sel = (items, cur, fn) => { const e = h('select', { onchange: () => fn(e.value) }, items.map(([v, t]) => h('option', { value: v, selected: v === cur ? '' : null }, t))); return e; };
-  const pivotSel = sel([['entity', 'entity'], ['source', 'evidence source'], ['kind', 'event kind'], ['group', 'group']], tl.view.pivot, (v) => tl.setPivot(v));
+  const pivotSel = sel([['entity', 'entity'], ['source', 'evidence source'], ['kind', 'event kind'], ['group', 'group'], ['origin', 'origin of data']], tl.view.pivot, (v) => tl.setPivot(v));
   const hypItems = () => [['', 'none'], ...tl.hyp.map((x) => [x.id, `${x.id}: ${x.name}`])];
   const hypSel = sel(hypItems(), tl.view.hypothesis || '', (v) => tl.setHypothesis(v || null));
   const engSel = sel([['wasm', 'WASM (Rust)'], ['js', 'JavaScript']], tl.engine.name, async (v) => { try { await tl.setEngine(v); } catch (e) { engSel.value = tl.engine.name; } });
@@ -98,11 +104,47 @@ export function mountViewer(el, tl, opts = {}) {
   const inf = h('input', { type: 'checkbox', onchange: () => tl.setFilter({ hideInferred: inf.checked }) });
   const trace = h('input', { type: 'checkbox', onchange: () => tl.setTrace(trace.checked) });
   const search = h('input', { type: 'search', placeholder: 'filter text', size: 12, oninput: () => tl.setFilter({ text: search.value }) });
+  // ---- View menu: every choice about what is shown, in one place. What is set here stays set. ----
+  const q = tl.view.quiet;
+  const hideBox = h('input', { type: 'checkbox', checked: q.hide ? '' : null, onchange: () => tl.setQuiet({ hide: hideBox.checked }) });
+  const tierSel = sel([['suspected', 'suspected and above'], ['correlated', 'correlated and above'], ['direct', 'direct only']], q.minTier, (v) => tl.setQuiet({ minTier: v }));
+  const srcNum = h('input', { type: 'number', min: '1', max: '9', value: String(q.minSources), style: 'width:52px', onchange: () => tl.setQuiet({ minSources: Math.max(1, Math.min(9, +srcNum.value || 1)) }) });
+  const undBox = h('input', { type: 'checkbox', checked: q.undistinguishing ? '' : null, onchange: () => tl.setQuiet({ undistinguishing: undBox.checked }) });
+  const thC = h('input', { type: 'range', min: '0.5', max: '2.9', step: '0.1', value: String(tl.tiers.correlated), oninput: () => { tl.setTiers({ correlated: +thC.value }); syncMenu(); } });
+  const thD = h('input', { type: 'range', min: '0.6', max: '3', step: '0.1', value: String(tl.tiers.direct), oninput: () => { tl.setTiers({ direct: +thD.value }); syncMenu(); } });
+  const thNote = h('small', {});
+  const saveCSV = () => { const blob = new Blob([exportCSV(tl, { version: opts.version })], { type: 'text/csv;charset=utf-8' }), a = h('a', { href: URL.createObjectURL(blob), download: (s.meta.title || 'timeline').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() + '.csv' });
+    root.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const menu = h('div', { class: 'tp-menu' },
+    h('label', { class: 'c', title: 'When you choose a hypothesis, remove everything it makes no claim about. Evidence gaps, contradictions, evidence against it and what you select are always kept.' }, hideBox, 'Hide what is not relevant'),
+    h('small', {}, 'Applies when you choose a hypothesis yourself. Selecting an event only dims the rest.'),
+    h('label', {}, 'Minimum strength', tierSel), h('label', {}, 'Minimum independent sources', srcNum),
+    h('label', { class: 'c', title: 'Evidence that every hypothesis scores alike says nothing about which is right.' }, undBox, 'Hide evidence that does not distinguish'),
+    h('hr'), h('label', { class: 'c' }, inf, 'Hide inferred events'),
+    h('label', { class: 'c', title: 'Apply per-source clock offsets. Turn off to see what the raw timestamps claim.' }, skew, 'Correct clocks'),
+    h('hr'), h('label', { title: 'A claim scoring at least this draws as correlated' }, 'Correlated from', thC), h('label', { title: 'A claim scoring at least this draws as direct' }, 'Direct from', thD), thNote,
+    h('hr'), h('button', { title: 'Everything the current view holds as relevant, over the whole case: events, gaps, links and claims', onclick: saveCSV }, 'Export this view as CSV'));
+  const viewBtn = h('button', { onclick: (ev) => { ev.stopPropagation(); menu.classList.toggle('open'); } }, 'View ▾');
+  const viewWrap = h('span', { style: 'position:relative' }, viewBtn, menu);
+  menu.addEventListener('click', (ev) => ev.stopPropagation());
+  const closeMenu = () => menu.classList.remove('open');
+  document.addEventListener('click', closeMenu);
+  const count = h('span', { class: 'tp-count', title: 'What the view is showing. Click to change it.', onclick: (ev) => { ev.stopPropagation(); menu.classList.toggle('open'); } });
+  function syncMenu() {
+    const v = tl.view.quiet, hd = tl.hidden(), t = tl.tiers, moved = t.correlated !== (s.meta.tiers?.correlated ?? 1.5) || t.direct !== (s.meta.tiers?.direct ?? 2.5);
+    hideBox.checked = v.hide; tierSel.value = v.minTier; srcNum.value = String(v.minSources); undBox.checked = v.undistinguishing;
+    thC.value = String(t.correlated); thD.value = String(t.direct);
+    thNote.textContent = `correlated from ${t.correlated}, direct from ${t.direct}` + (moved ? ' (changed from the case\u2019s own; exports say so)' : '');
+    const why = tl.hiding ? `evidence bearing on ${tl.view.hypothesis}` + (v.minTier !== 'suspected' ? `, ${v.minTier} and above` : '') + (v.minSources > 1 ? `, ${v.minSources}+ sources` : '') : hd.shown < hd.total ? 'filtered' : '';
+    const nf = (x) => x.toLocaleString('en-US');
+    count.textContent = hd.shown < hd.total ? `showing ${nf(hd.shown)} of ${nf(hd.total)} events: ${why}` : `all ${nf(hd.total)} events`;
+    count.classList.toggle('on', hd.shown < hd.total);
+  }
+
   const bar = h('div', { class: 'tp-bar' },
     h('div', { class: 'tp-seg' }, b2, b3),
     h('label', {}, 'Lanes by', pivotSel), h('label', {}, 'Hypothesis', hypSel),
-    h('label', { title: 'Apply per-source clock offsets. Turn off to see what the raw timestamps claim.' }, skew, 'Correct clocks'),
-    h('label', {}, inf, 'Hide inferred'),
+    viewWrap, count,
     h('label', { title: 'With an event selected, follow its whole causal chain instead of only direct links.' }, trace, 'Trace chain'), search,
     h('label', {}, 'Engine', engSel), h('button', { onclick: () => { tl.leaveStep(); tl.fit(); } }, 'Fit all'), stat);
   const note = h('div', { class: 'tp-note', role: 'status' });
@@ -225,7 +267,7 @@ export function mountViewer(el, tl, opts = {}) {
     const mine = level !== 'conclusions', hy = n.hypothesis;
     note.style.display = 'flex';
     note.replaceChildren(...[
-      h('span', {}, h('b', {}, `${fmtCount(n.total)} new`), ` or revised event${n.total === 1 ? '' : 's'}` + (n.moved ? ` · ${n.moved} moved (old position shown dashed)` : '')),
+      h('span', {}, h('b', {}, `${fmtCount(n.total)} new`), ` or revised event${n.total === 1 ? '' : 's'}` + (n.hiddenNew ? `, ${fmtCount(n.hiddenNew)} hidden by the current view` : '') + (n.moved ? ` · ${n.moved} moved (old position shown dashed)` : '')),
       mine && n.connected.length ? h('button', { class: 'hot', title: 'New evidence linked to what you have selected or what this step cites', onclick: () => visit(n.connected) }, `${n.connected.length} connected to what you are looking at`) : null,
       mine && hy && hy.events.length ? h('button', { class: 'hot', title: 'New evidence this hypothesis makes a claim about', onclick: () => visit(hy.events) }, `${hy.id}: +${hy.support} for, +${hy.contradict} against`) : null,
       level === 'everything' && n.total ? h('button', { onclick: () => animateTo(...extent(tl.freshIdx())) }, 'Show all new') : null,
@@ -254,16 +296,21 @@ export function mountViewer(el, tl, opts = {}) {
     h('span', { class: 'tp-tag', style: `color:${th.sev[s.sev[i.index]]}` }, 'severity ' + s.sev[i.index]),
     h('span', { class: 'tp-tag', style: `color:${i.observed ? '#9aa6b8' : th.prov}` }, i.observed ? 'observed' : 'inferred'),
     i.conflict ? h('span', { class: 'tp-tag', style: `color:${th.conflict}` }, 'contradiction') : null,
+    i.origin.supplied ? h('span', { class: 'tp-tag', style: `color:${th.supplied}`, title: i.origin.verified ? `verified: ${i.origin.verified.how || ''}` : 'supplied by someone other than the investigator, and not verified' }, i.origin.verified ? 'supplied, verified' : 'supplied, unverified') : null,
+    i.linchpin ? h('span', { class: 'tp-tag', style: 'color:#fff', title: `without this event ${i.linchpin} would lead` }, 'linchpin') : null,
+    i.distinguishes && !i.distinguishes.distinguishes ? h('span', { class: 'tp-tag', style: 'color:#7c8798', title: 'the hypotheses that address this score it alike' }, 'does not distinguish') : null,
     i.fresh ? h('span', { class: 'tp-tag', style: `color:${th.fresh}` }, i.revised ? 'revised' : 'new') : null,
     i.movedFrom ? h('span', { class: 'tp-tag', style: `color:${th.fresh}`, title: `was ${fmtTime(i.movedFrom[0], US.s)} to ${fmtTime(i.movedFrom[1], US.s)}` }, 'moved') : null,
     i.clusters.map((c) => h('span', { class: 'tp-tag', style: 'color:#c58af9' }, c.name)));
   const provBlock = (i, full) => h('div', { class: 'tp-prov' }, i.observed
-    ? [kv([['Source', i.source.name], ['Artifact', i.row.artifact || i.source.artifact], ['SHA-256', i.row.sha256 ? (full ? i.row.sha256 : i.row.sha256.slice(0, 24) + '…') : 'not recorded'],
+    ? [kv([['Source', i.source.name], ['Origin', (i.origin.label || 'not stated') + (i.origin.supplied ? (i.origin.verified ? `. Supplied; verified by ${i.origin.verified.by || 'someone'}: ${i.origin.verified.how || ''}` : '. Supplied; not verified') : '')], ['Independent sources', `${i.corroboration.n}: ${i.corroboration.sources.join(', ')}`], ['Artifact', i.row.artifact || i.source.artifact], ['SHA-256', i.row.sha256 ? (full ? i.row.sha256 : i.row.sha256.slice(0, 24) + '…') : 'not recorded'],
         ['Clock fix', i.clockOffsetUs ? `${i.clockOffsetUs > 0 ? '−' : '+'}${fmtDuration(Math.abs(i.clockOffsetUs))}. ${i.source.clock.note || ''}` : null]]),
       full && i.row.raw ? h('pre', { class: 'tp-raw' }, i.row.raw) : null]
     : [kv([['Inferred', 'no artifact records this event'], ['Basis', i.row.basis || 'not stated'], ['Confidence', i.row.confidence != null ? String(i.row.confidence) : null]]),
       i.restsOn.length ? h('div', { style: 'margin-top:4px' }, 'Rests on:', i.restsOn.map((j) => evRow(j, null, '◆'))) : h('div', {}, 'No linked evidence.')],
     i.supports.length ? h('div', { style: 'margin-top:4px' }, 'Supports the inference of:', i.supports.map((j) => evRow(j, null, '◇'))) : null);
+  const readings = (i) => i.stances.length ? [h('h3', {}, 'How each hypothesis reads this'), i.stances.map((x) => h('div', { style: 'padding:2px 0' },
+    h('span', { class: 'tp-tag', style: `color:${x.claim.stance === 'contradict' ? th.contradict : th.support}` }, `${x.id} ${x.claim.stance === 'contradict' ? 'against' : 'for'}: ${x.tier || 'no weight'}`), x.claim.note || '', h('span', { class: 'tp-why' }, x.why)))] : null;
   const raisers = (i) => i.wouldConfirm.length ? [h('h3', {}, 'What would raise confidence'), i.wouldConfirm.map((w) => { const [lab, col] = STATUS[w.status] || STATUS.open;
     return h('div', { style: 'padding:3px 0' }, h('span', { class: 'tp-tag', style: `color:${col}` }, lab), w.what, w.where ? h('span', { class: 'tp-why' }, 'from: ' + w.where) : null); })] : null;
   function relatedNodes() {
@@ -312,7 +359,7 @@ export function mountViewer(el, tl, opts = {}) {
         ['Interval', `${fmtTime(i.interval[0], res)} to ${fmtTime(i.interval[1], res)}`],
         ['Width', fmtDuration(i.interval[1] - i.interval[0]) + (i.tightenedBy > 1 ? `, tightened ${fmtDuration(i.tightenedBy)} by constraints` : '')],
         ['Known since', Number.isFinite(i.learnedAt) ? fmtTime(i.learnedAt, US.min) : null]]),
-      raisers(i),
+      readings(i), raisers(i),
       i.row.note ? [h('h3', {}, 'Note'), h('div', {}, i.row.note)] : null,
       i.causes.length || i.effects.length ? [h('h3', {}, 'Direct links'), i.causes.map((e) => link(e, e.a, '←')), i.effects.map((e) => link(e, e.b, '→'))] : null,
       i.stances.length ? [h('h3', {}, 'Hypotheses'), i.stances.map((x) => h('div', { style: `color:${x.claim.stance === 'contradict' ? th.contradict : th.support}` }, `${x.claim.stance === 'contradict' ? 'Contradicts' : 'Supports'} ${x.id}${x.claim.note ? ': ' + x.claim.note : ''}`))] : null,
@@ -326,6 +373,7 @@ export function mountViewer(el, tl, opts = {}) {
   const STATE_T = { support: 'supports', contradict: 'contradicts', mixed: 'both supports and contradicts', silent: 'does not address' };
   function lensNodes(st, steps, k) {
     const lens = tl.view.hypothesis, story = tl.story(), idx = tl.cited(), r = lens ? relevance(tl, idx, lens) : null, out = [];
+    const rd = (cl, i) => `${cl.stance === 'contradict' ? 'contradicts' : 'supports'} ${lens}, ${tier(tl, cl, i).tier || 'no weight'}${cl.note ? ': ' + cl.note : ''}`;
     if (r) {
       const n = idx.length, stanceOf = new Map([...r.support.map((x) => [x.i, x]), ...r.contradict.map((x) => [x.i, x])]);
       const also = Array.isArray(st.window) ? omitted(tl, lens, st.window[0], st.window[1], new Set(idx)) : [];
@@ -338,9 +386,9 @@ export function mountViewer(el, tl, opts = {}) {
         tl.view.lensPinned ? h('div', { style: 'margin-top:3px;color:#9aa6b8' }, `${lens} stays on as you step. `, h('a', { onclick: () => { tl.followStory(); hypSel.value = tl.view.hypothesis || ''; } }, 'Follow the walkthrough instead')) : null,
         h('div', { style: 'margin-top:3px' }, story.id === 'main' ? h('a', { onclick: () => switchStory('hyp:' + lens) }, `See how ${lens} argues this`) : h('a', { onclick: () => switchStory('main') }, 'Return to the investigation at this point'))));
       out.push(h('div', { style: 'margin-top:8px' }, idx.map((i) => { const c = stanceOf.get(i);
-        return evRow(i, c ? `${c.claim.stance === 'contradict' ? 'contradicts' : 'supports'} ${lens}${c.claim.note ? ': ' + c.claim.note : ''}` : `${lens} does not address this`); })));
+        return evRow(i, c ? rd(c.claim, i) : `${lens} does not address this`); })));
       if (also.length) out.push(h('div', { class: 'tp-split' }, `Also relevant to ${lens} in this period, not cited by this step (${also.length}):`,
-        also.slice(0, 8).map((c) => evRow(c.i, `${c.claim.stance === 'contradict' ? 'contradicts' : 'supports'} ${lens}${c.claim.note ? ': ' + c.claim.note : ''}`)), also.length > 8 ? h('div', {}, `and ${also.length - 8} more`) : null));
+        also.slice(0, 8).map((c) => evRow(c.i, rd(c.claim, c.i))), also.length > 8 ? h('div', {}, `and ${also.length - 8} more`) : null));
       const states = stepStates(tl, steps, lens), nx = states.findIndex((x, j) => j > k && x !== 'silent');
       out.push(h('div', { class: 'tp-strip', title: `Which steps bear on ${lens}` }, states.map((x, j) => h('i', { class: j === k ? 'cur' : '', style: `background:${STATE[x]}`, title: `${steps[j].title}: ${STATE_T[x]} ${lens}`, onclick: () => go(j) })),
         nx >= 0 ? h('button', { style: 'margin-left:6px', onclick: () => go(nx) }, `Next step relevant to ${lens} ›`) : h('span', { style: 'color:#7c8798;margin-left:6px' }, `no later step bears on ${lens}`)));
@@ -404,12 +452,17 @@ export function mountViewer(el, tl, opts = {}) {
     const planSec = plan.length ? h('div', { class: 'tp-sec' }, h('h3', {}, `Collection plan (${plan.filter((p) => p.st !== 'obtained').length} outstanding)`), plan.map((p) => { const [lab, col] = STATUS[p.st] || STATUS.open;
       return h('div', { class: 'tp-cite', onclick: () => tl.select(p.i) }, h('i', {}, s.rows[p.i].id || '·'), h('span', {}, h('span', { class: 'tp-tag', style: `color:${col}` }, lab), p.w.what, p.w.where ? h('span', { class: 'tp-why' }, 'from: ' + p.w.where) : null)); })) : null;
 
-    const maxW = Math.max(1, ...tl.hyp.map((x) => x.support + x.contradict));
-    const hyps = tl.hyp.length ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Competing hypotheses'), h('div', { style: 'color:#7c8798;margin-bottom:6px' }, 'Choose one to read the evidence through it. Your choice stays on while you step.'), tl.hyp.map((x) =>
+    const maxW = Math.max(1, ...tl.hyp.map((x) => x.support + x.contradict)), lp = linchpins(tl);
+    const hyps = tl.hyp.length ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Competing hypotheses'), h('div', { style: 'color:#7c8798;margin-bottom:6px' }, 'Choose one to read the evidence through it. It stays on while you step, and the view hides what it makes no claim about (View menu).'), tl.hyp.map((x) =>
       h('div', { class: 'tp-hyp' + (tl.view.hypothesis === x.id ? ' on' : ''), onclick: () => { tl.setHypothesis(tl.view.hypothesis === x.id ? null : x.id); hypSel.value = tl.view.hypothesis || ''; } },
         h('div', { style: 'font-weight:600' }, `${x.id} · ${x.name}`),
         h('div', { class: 'tp-hbar' }, h('div', { style: `width:${x.support / maxW * 100}%;background:${th.support}` }), h('div', { style: `width:${x.contradict / maxW * 100}%;background:${th.contradict}` })),
-        h('div', { style: 'color:#9aa6b8' }, `support ${x.support.toFixed(1)} · contradict ${x.contradict.toFixed(1)} · ${x.unexplained.length} key events not addressed`)))) : null;
+        h('div', { style: 'color:#9aa6b8' }, `support ${x.support.toFixed(1)} · contradict ${x.contradict.toFixed(1)} · ${x.unexplained.length} key events not addressed`),
+        (() => { const t = tally(tl, x.id), part = (o) => `${o.direct} direct, ${o.correlated} correlated, ${o.suspected} suspected`;
+          return [h('div', { style: 'color:#9aa6b8' }, `For: ${part(t.for)}. Against: ${part(t.against)}. ${t.sources} independent source${t.sources === 1 ? '' : 's'}.` + (t.unweighted ? ` ${t.unweighted} attached with no weight.` : '')),
+            t.directUnverified ? h('div', { style: `color:${th.supplied}` }, `${t.directUnverified} of its ${t.directFor} direct claims rest on supplied data that has not been verified.`) : null]; })(),
+        lp.leader === x.id && lp.events.size ? h('div', { style: 'color:#fff' }, `Its lead depends on ${[...lp.events.keys()].slice(0, 4).map((i) => s.rows[i].id).join(', ')}${lp.events.size > 4 ? ' and others' : ''}.`) : null,
+        lp.leader === x.id && lp.withoutSupplied ? h('div', { style: `color:${th.supplied}` }, `Without the supplied data, ${lp.withoutSupplied} would lead.`) : null))) : null;
 
     const data = (tl.issues || []).filter((l) => l.level !== 'info');
     const issues = lint.filter((l) => l.level !== 'info'), unc = lint.filter((l) => l.level === 'info');
@@ -423,22 +476,22 @@ export function mountViewer(el, tl, opts = {}) {
     const legend = h('div', { class: 'tp-sec' }, h('h3', {}, 'Legend'), h('div', { class: 'tp-legend' },
       th.sev.map((c, i) => sw(c, 'sev ' + i)), sw('transparent', 'inferred', 'border:1.6px solid #9aa6b8;border-radius:50%'), sw('#9aa6b855', 'time uncertainty', 'width:22px;height:6px;border:1px solid #9aa6b8'),
       sw(th.edge, 'causal / order link', 'height:2px;width:18px'), sw(th.prov, 'provenance link', 'height:2px;width:18px'),
-      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw(th.support, 'supports'), sw(th.contradict, 'contradicts'), sw('transparent', 'not addressed by the hypothesis', 'border:1.6px dashed #7c8798;border-radius:50%'), sw('transparent', 'new since last seen', `border:1.6px solid ${th.fresh}`), sw(th.conflict, 'contradiction')));
+      sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw('transparent', 'direct', `border:3.5px solid ${th.support};border-radius:50%`), sw('transparent', 'correlated', `border:1.6px solid ${th.support};border-radius:50%`), sw('transparent', 'suspected', `border:1.6px dotted ${th.support};border-radius:50%`), sw(th.contradict, 'same rings in this colour: against'), sw('transparent', 'supplied, unverified (filled when verified)', `border:1.6px solid ${th.supplied}`), sw('transparent', 'not addressed by the hypothesis', 'border:1.6px dashed #7c8798;border-radius:50%'), sw('transparent', 'new since last seen', `border:1.6px solid ${th.fresh}`), sw(th.conflict, 'contradiction')));
     side.replaceChildren(...[narr, detail, related, clusters, gapSec, planSec, hyps, lintSec, legend].filter(Boolean));
     active().invalidate();
   }
 
   const off = tl.on((what) => {
     if (what === 'data') { s = tl.store; lint = lintNarrative(tl); hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t))); }
-    if (what !== 'view') { renderSide(); renderPop(); renderNote(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
+    if (what !== 'view') { renderSide(); renderPop(); renderNote(); syncMenu(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
     if (what === 'engine') engSel.value = tl.engine.name;
   });
-  const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); else if (ev.key === 'Escape') tl.select(-1); };
+  const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'q' || ev.key === 'Q') tl.setQuiet({ hide: !tl.view.quiet.hide }); else if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
-  setMode(opts.mode === '3d' ? '3d' : '2d'); renderSide(); renderNote();
+  setMode(opts.mode === '3d' ? '3d' : '2d'); renderSide(); renderNote(); syncMenu();
 
   return {
     setMode, go, setStory: switchStory, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
-    destroy() { cancelAnimationFrame(anim); off(); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
+    destroy() { cancelAnimationFrame(anim); off(); document.removeEventListener('click', closeMenu); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }

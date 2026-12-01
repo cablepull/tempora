@@ -39,6 +39,20 @@
             "entity",
             "source"
           ]
+        },
+        "tiers": {
+          "type": "object",
+          "properties": {
+            "correlated": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "direct": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "description": "Score thresholds for the correlated and direct tiers. Defaults 1.5 and 2.5."
         }
       }
     },
@@ -82,6 +96,33 @@
                 "type": "string"
               }
             }
+          },
+          "origin": {
+            "type": "string",
+            "description": "A label for where the data came from."
+          },
+          "supplied": {
+            "type": "boolean",
+            "description": "True when someone other than the investigator provided the data."
+          },
+          "verified": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string"
+              },
+              "how": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "how"
+            ],
+            "description": "What supplied data was checked against."
+          },
+          "feeds": {
+            "type": "string",
+            "description": "Id of the source this one only relays."
           }
         }
       }
@@ -214,6 +255,29 @@
           },
           "note": {
             "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "description": "A label for where the data came from."
+          },
+          "supplied": {
+            "type": "boolean",
+            "description": "True when someone other than the investigator provided the data."
+          },
+          "verified": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string"
+              },
+              "how": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "how"
+            ],
+            "description": "What supplied data was checked against."
           }
         }
       }
@@ -360,7 +424,10 @@
                   ]
                 },
                 "weight": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3,
+                  "description": "1 suspected, 2 correlated, 3 direct. 0 or absent: supports nothing."
                 },
                 "note": {
                   "type": "string"
@@ -419,7 +486,8 @@
                   "entity",
                   "source",
                   "kind",
-                  "group"
+                  "group",
+                  "origin"
                 ]
               },
               "view": {
@@ -430,6 +498,12 @@
               },
               "challenge": {
                 "type": "boolean"
+              },
+              "quiet": {
+                "enum": [
+                  "remove"
+                ],
+                "description": "Hide what the step's hypothesis does not address while this step is shown."
               }
             }
           }

@@ -168,6 +168,15 @@ export class Store {
       const groups = new Map();
       keyOf = (i) => { const g = this.entities.items[this.entity[i]].group; if (!groups.has(g)) groups.set(g, groups.size); return groups.get(g); };
       descOf = (k) => { const g = [...groups.keys()][k]; return { key: g, label: g, group: 'groups' }; };
+    } else if (by === 'origin') {
+      // Who supplied the data: the label on the event or its source, with supplied data grouped apart.
+      const keys = new Map(), meta = [];
+      keyOf = (i) => { const row = this.rows[i], src = this.sources.items[this.source[i]];
+        const label = row.origin ?? src.origin ?? 'origin not stated', supplied = !!(row.supplied ?? src.supplied), k = (supplied ? '1' : '0') + label;
+        if (!keys.has(k)) { keys.set(k, meta.length); meta.push({ key: label, label, group: supplied ? '2 supplied' : '1 collected or not stated' }); }
+        return keys.get(k); };
+      descOf = (k) => meta[k];
+      for (let i = 0; i < this.n; i++) keyOf(i);
     } else throw new Error(`tempora: unknown pivot "${by}"`);
     const seen = new Map();
     for (let i = 0; i < this.n; i++) { const k = keyOf(i); if (!seen.has(k)) seen.set(k, 0); seen.set(k, seen.get(k) + 1); }

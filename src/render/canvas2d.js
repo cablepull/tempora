@@ -149,7 +149,23 @@ export class Canvas2DRenderer {
         g.strokeRect(xa + 0.5, cy - 3.5, Math.max(1, xb - xa - 1), 7); g.setLineDash([]);
       }
       const st = sc.hyp && sc.hyp.byEvent.get(i);
-      if (st) { g.strokeStyle = st.stance === 'contradict' ? th.contradict : th.support; g.lineWidth = 2.5; g.beginPath(); g.arc(xm, cy, r + 3.5, 0, 6.2832); g.stroke(); }
+      const sd = sc.stand.get(i);
+      if (st) {
+        // Ring style is the tier (direct heavy, correlated thin, suspected dotted, no weight faint),
+        // so strength reads without colour; colour is the direction.
+        const tr = sd ? sd.tier : null;
+        g.strokeStyle = st.stance === 'contradict' ? th.contradict : th.support;
+        g.lineWidth = tr === 'direct' ? 3.6 : tr === 'correlated' ? 1.8 : 1.4;
+        if (tr === 'suspected') g.setLineDash([1.5, 3]); else if (!tr) { g.setLineDash([1, 5]); g.globalAlpha = base * 0.6; }
+        g.beginPath(); g.arc(xm, cy, r + 3.5, 0, 6.2832); g.stroke(); g.setLineDash([]); g.globalAlpha = base;
+        if (sd && sd.n >= 2 && tr) { g.fillStyle = g.strokeStyle; g.font = '700 10px ui-sans-serif, system-ui, sans-serif'; g.fillText('\u00d7' + sd.n, xm + r + 7, cy + r + 9); g.font = '11px ui-sans-serif, system-ui, sans-serif'; }
+      }
+      if (sd && sd.supplied) {                             // supplied by someone else: a tab, hollow until verified
+        g.strokeStyle = th.supplied; g.fillStyle = th.supplied; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(xm - r - 8, cy - r - 8); g.lineTo(xm - r - 1, cy - r - 8); g.lineTo(xm - r - 8, cy - r - 1); g.closePath();
+        if (sd.unverified) g.stroke(); else g.fill();
+      }
+      if (sd && sd.linchpin) { g.strokeStyle = th.hot; g.lineWidth = 1.4; g.beginPath(); g.moveTo(xm, cy + r + 5); g.lineTo(xm, cy + r + 11); g.moveTo(xm - 4, cy + r + 11); g.lineTo(xm + 4, cy + r + 11); g.stroke(); }
       g.beginPath();
       if (fl & F.KEY) { g.moveTo(xm, cy - r - 1); g.lineTo(xm + r + 1, cy); g.lineTo(xm, cy + r + 1); g.lineTo(xm - r - 1, cy); g.closePath(); }
       else g.arc(xm, cy, r, 0, 6.2832);
@@ -229,6 +245,7 @@ export class Canvas2DRenderer {
     g.fillStyle = th.dim; g.fillText('UTC  ' + fmtTime(sc.t0, tk.step >= US.d ? US.d : US.min).slice(0, 10), 10, AXIS / 2);
     g.strokeStyle = th.grid; g.beginPath(); g.moveTo(0, AXIS + 0.5); g.lineTo(W, AXIS + 0.5); g.moveTo(GUTTER + 0.5, AXIS); g.lineTo(GUTTER + 0.5, H); g.stroke();
 
+    if (sc.folded) { g.fillStyle = th.dim; g.fillText(`${sc.folded} lane${sc.folded === 1 ? '' : 's'} with nothing relevant ${sc.folded === 1 ? 'is' : 'are'} folded away`, 10, H - 10); }
     // New evidence that is off screen: say how much, and which way.
     for (const side of [0, 1]) {
       const nOff = sc.freshOff[side]; if (!nOff) continue;

@@ -3,7 +3,8 @@
 > A forensic timeline library: events as intervals with per-source clock correction, observed
 > versus inferred evidence, provenance links, declared and detected evidence gaps, competing
 > hypotheses with a walkthrough each, clusters, narratives whose every step cites evidence, and
-> live additions that tell the reader what became relevant. One call renders a
+> live additions that tell the reader what became relevant, evidence graded by strength, sources
+> and origin, a view that hides what a hypothesis does not address, and CSV export. One call renders a
 > dataset as an interactive 2D/3D page.
 
 Read docs/LLM-GUIDE.md first. It is complete on its own.

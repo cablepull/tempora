@@ -105,6 +105,20 @@ tl.setStory('hyp:H2');         // the generated walkthrough for H2, landing on s
 relevance(tl, tl.cited(), 'H2');   // { support, contradict, silent, state }
 ```
 
+Standing, the quiet view and export (0.4):
+
+```js
+tl.setHypothesis('H1');        // chosen by hand: the view hides what H1 makes no claim about
+tl.hidden();                   // { shown: 17, total: 119616, hiding: true }
+tl.setQuiet({ minTier: 'correlated', minSources: 2 });
+tally(tl, 'H1');               // counts by tier for and against, independent sources, unverified direct support
+exportCSV(tl);                 // the view as CSV: events, gaps, links, claims
+```
+
+```
+node bin/tempora-csv.mjs case.json view.json > case.csv     # the same export, no browser
+```
+
 How the parts interact is drawn in [docs/INTERACTIONS.md](docs/INTERACTIONS.md). Design decisions are recorded in [docs/adr/](docs/adr/README.md).
 
 ### From a CDN
@@ -144,7 +158,7 @@ dominated by the sort and is similar in both.
 
 ## Status
 
-Version 0.3. Not yet done: authored hypothesis walkthroughs, several analysts on one case, a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
+Version 0.4. Not yet done: scopes and per-asset assessment (decided, ADR 0002 and 0003), authored hypothesis walkthroughs, several analysts on one case, a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
 in 3D (CPU projection today), touch gestures, a light theme switch in the viewer (the theme exists),
 TypeScript declarations, and importers for common formats (Plaso, Timesketch, CloudTrail).
 

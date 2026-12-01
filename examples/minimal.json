@@ -1,13 +1,13 @@
 {
   "meta": { "title": "Minimal example: a phishing download", "blurb": "Fictional. Eight events that use every part of the dataset format.", "defaultPivot": "entity" },
   "sources": [
-    { "id": "mail", "name": "Mail gateway log", "kind": "cloud", "artifact": "gateway trace export", "granularityUs": 1000000 },
-    { "id": "proxy", "name": "Web proxy log", "kind": "network", "artifact": "proxy access.log", "granularityUs": 1000000 },
-    { "id": "edr", "name": "Endpoint telemetry", "kind": "endpoint", "artifact": "EDR export, LAPTOP-22" },
-    { "id": "fw", "name": "Firewall log", "kind": "network", "artifact": "firewall syslog", "granularityUs": 1000000,
+    { "id": "mail", "name": "Mail gateway log", "kind": "cloud", "origin": "Collected by the investigation", "artifact": "gateway trace export", "granularityUs": 1000000 },
+    { "id": "proxy", "name": "Web proxy log", "kind": "network", "origin": "Collected by the investigation", "artifact": "proxy access.log", "granularityUs": 1000000 },
+    { "id": "edr", "name": "Endpoint telemetry", "kind": "endpoint", "origin": "Collected by the investigation", "artifact": "EDR export, LAPTOP-22" },
+    { "id": "fw", "name": "Firewall log", "kind": "network", "origin": "Collected by the investigation", "artifact": "firewall syslog", "granularityUs": 1000000,
       "clock": { "offsetUs": 120000000, "uncertaintyUs": 2000000, "note": "Firewall clock 2 minutes fast, measured against endpoint telemetry for the same connection." } },
-    { "id": "whois", "name": "Domain registration record", "kind": "enrichment", "artifact": "WHOIS lookup", "granularityUs": 86400000000 },
-    { "id": "helpdesk", "name": "Helpdesk tickets", "kind": "human", "artifact": "ticket export", "granularityUs": 60000000 },
+    { "id": "whois", "name": "Domain registration record", "kind": "enrichment", "origin": "Public lookup", "artifact": "WHOIS lookup", "granularityUs": 86400000000 },
+    { "id": "helpdesk", "name": "Helpdesk tickets", "kind": "human", "origin": "Reported by the user", "supplied": true, "artifact": "ticket export", "granularityUs": 60000000 },
     { "id": "analyst", "name": "Analyst reasoning", "kind": "inference" }
   ],
   "entities": [
