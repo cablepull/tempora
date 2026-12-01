@@ -116,10 +116,31 @@ without taking the analyst's word for it.
   `validate` reports each such claim as a note. None of the five example datasets is affected;
   every claim in them has a weight.
 
+**2026-12-01 (second set), decided by Mehmet Yilmaz**
+
+- **The scale is 0 to 3.** 0 means the event is attached to the hypothesis and supports nothing.
+  A claim with weight 0, or none, is hidden in the quiet view whichever its stance, because it
+  contradicts nothing either. This qualifies decision 6: only claims with a weight above 0 count
+  as evidence against.
+- **Origin is a free-text label, with one fixed flag.** `origin` is whatever the case needs
+  ("VPN export from client IT"). `supplied: true` marks data that someone other than the
+  investigator provided. `verified: { by, how }` is unchanged. The four fixed values in decision
+  4 are withdrawn; an interview is a supplied source with its own label, and inferred events are
+  already marked as inferred. The per-origin linchpin becomes "without the supplied data".
+- **Display choices live in a View menu.** Its first item, "Hide what is not relevant", is on by
+  default. The three-level control in decision 5 is replaced by this one setting plus the
+  existing dimming.
+- **Hiding applies when the reader chooses a hypothesis by hand.** A hypothesis set by a
+  walkthrough step hides nothing unless the step asks (`quiet: "remove"`). Selecting an event or
+  cluster dims the rest and never hides it; what a selection is linked to is always shown.
+- **What the reader sets by hand stays set:** hypothesis, hide setting and thresholds persist
+  across steps and scope changes until the reader changes them.
+- **Live additions under a hidden view:** the notice bar says how many new events the current
+  view hides.
+- **Collapsing empty time** is deferred to a later release. It is not part of 0.4.
+- **Export:** the view can be exported as CSV. Recorded in [ADR 0004](0004-export-format.md).
+
 ## Still open
 
-- The default quiet level under a hypothesis lens: off or dim.
-- Whether `reported` is worth separating from `supplied`, and how the supplier is identified.
-
-Each of these is decided before the part of 0.4 it affects is built, and recorded above as an
-amendment with its date.
+Nothing. Later decisions about scopes and assets are in [ADR 0002](0002-scopes-and-asset-assessment.md)
+and [ADR 0003](0003-scope-page-and-reading-through.md).

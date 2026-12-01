@@ -48,24 +48,28 @@ are drawn in `INTERACTIONS.md`.
 - Live behaviour has only been exercised with a synthetic feed (a finished case replayed).
 - The 3D view marks new events but does not draw ghosts or off-screen arrows.
 
-## For 0.4
+## The plan from here
 
-Decided on 2026-12-01 and recorded in [adr/0001-evidence-standing-and-quiet-mode.md](adr/0001-evidence-standing-and-quiet-mode.md),
-with diagrams in [adr/0001-uml.md](adr/0001-uml.md). Not built yet.
+Decisions are in [adr/](adr/README.md). This is the order, which can change.
 
-- **Tier** from the claim's weight on a fixed 1 to 3 scale (suspected, correlated, direct), by thresholds.
-- **Corroboration**, computed: independent sources behind each event, and counts by tier per hypothesis.
-- **Origin** of data: collected, supplied, reported, derived; with who supplied it and whether it was verified.
-- **Quiet mode:** off, dim, remove; gaps, contradictions and evidence against are never quieted.
-- **Two computed marks:** evidence that does not distinguish between hypotheses, and linchpins.
+- **0.4, standing and the quiet view** (ADR 0001, 0004): tiers from the 0 to 3 weight,
+  corroboration, origin, the View menu, linchpins, CSV export.
+- **0.5, scopes and asset assessment** (ADR 0002, 0003): case, group and asset scopes; computed
+  compromise status; the scope page, breadcrumb and drill stack. The page and breadcrumb are
+  shown on an example and judged before the rest is built.
+- **0.6, reading through** (ADR 0003): coverage guarantees, read-through order, progress, lanes
+  ordered by "compromised since", the coverage map.
 
-Moved back one release by that decision:
+### Deferred, not decided
 
-- Authored hypothesis walkthroughs, checked for one-sidedness (a case for H2 that never mentions
-  evidence contradicting H2 is flagged).
-- Several analysts on one case; "since you last looked" per reader and kept across reloads.
-- Incremental `append` that does not rebuild the index.
-- The offline build.
+- General per-asset questions beyond compromise.
+- Linking scopes ("H1 requires dc1 compromised"); exposure by association.
+- A scope above the case (several incidents, a campaign).
+- Pinned lanes, a minimap, saved named views, a work-queue panel.
+- Collapsing empty time in the hidden view.
+- Authored hypothesis walkthroughs; several analysts on one case; incremental `append`.
+- The offline build. Kept deferred on 2026-12-01: the library should stay as capable as it can
+  be from a CDN alone first.
 
 ## Done in 0.2
 
