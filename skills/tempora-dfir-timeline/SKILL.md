@@ -181,7 +181,8 @@ and the page works out the status.
 - An event can carry a claim for a hypothesis and a claim for an asset, with different weights.
   They answer different questions.
 - `scope` is an optional group name (a segment, a team, a system set). It is separate from
-  `group`, which only orders lanes.
+  `group`, which only orders lanes. Use it: the reader reads the case group by group, so assets
+  left without a scope are read last, one by one, with nothing to tie them together.
 - Set `meta.incidentWindow: [start, end]`. An asset with no evidence is reported as "no
   evidence" only if a source watched it for that whole window with no gap. Otherwise it is "not
   assessable", which is the honest answer when nobody could have seen.
@@ -207,6 +208,8 @@ cited event) and `cites` (the ids of the events the text relies on).
   the hypothesis has a claim about. Use `challenge: true` on a step that deliberately cites
   evidence against its own hypothesis.
 - Give a step to every evidence gap that matters and every contradiction.
+- Name your clusters as the phases of the incident. The page builds a walkthrough for each
+  hypothesis, group and asset from the claims, and uses cluster names as its step titles.
 - Say plainly in the text what is not known.
 
 ## The page
@@ -280,9 +283,21 @@ Tell the analyst these exist; they need nothing more from you.
   independent sources.
 - Rings show strength: heavy for direct, thin for correlated, dotted for suspected. A tab marks
   supplied data until it is verified.
+- Every asset with claims gets a status, shown as a mark on its lane when "Lanes by" is set to
+  entity. The case panel shows the same page at every scope: the question and its answer, how
+  firmly it stands, what is inside, what is still open. Clicking a group, an asset or a lane's
+  label opens it; Back returns to exactly where the reader was.
+- Next, the arrow keys, and the back and forward buttons in the panel's header do not stop at the
+  end of the walkthrough. They carry on into each group and each asset, in the order they were
+  compromised, and the panel says how much of the case has been read. "Lanes by: order of
+  compromise" draws the timeline in the same order.
+- "Needs attention" lists assets that are disputed, could not be assessed, or hold evidence the
+  leading explanation depends on. "What watched each asset" shows coverage.
+- The case panel can be detached, moved and resized for reading, and docked again.
 - "Export this view as CSV" in the View menu writes what is on screen as one file: events with
-  recorded, corrected and final times, gaps, links and claims. The same export runs without a
-  browser: `node bin/tempora-csv.mjs case.json view.json > case.csv`.
+  recorded, corrected and final times, gaps, links, claims, and assets with their status. It
+  narrows to the group or asset being read. The same export runs without a browser:
+  `node bin/tempora-csv.mjs case.json view.json > case.csv`.
 
 ## Adding evidence to an open timeline
 
