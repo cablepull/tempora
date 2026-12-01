@@ -1,11 +1,26 @@
 [
   {
+    "version": "0.6.1",
+    "tag": "v0.6.1",
+    "commit": "ca4d85d36dd8a02cbd78f0af3bd060904cbd6d31",
+    "date": "2026-12-01",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "Read the whole case in order, scope by scope, with progress. Back and forward buttons in the panel header.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.6.0",
     "tag": "v0.6.0",
     "commit": "531b52ac3822d0b62089606ca6c3c0bcc39c11eb",
     "date": "2026-12-01",
     "license": "PolyForm Noncommercial 1.0.0",
-    "summary": "Read the whole case in order: Next carries on from the case into each group and asset, with progress. Lanes can follow the order of compromise.",
+    "summary": "Reading through: Next carries on from the case into each group and asset; lanes in order of compromise.",
     "examples": [
       "gaps",
       "intrusion",

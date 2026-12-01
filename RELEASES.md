@@ -15,7 +15,7 @@ features are in [`docs/adr/`](docs/adr/README.md). How to cut a release is in
 
 | Version | Date | Commit | Licence | In one line |
 |---|---|---|---|---|
-| [0.6](#06-reading-through) | 2026-12-01 | [`531b52a`](https://github.com/cablepull/tempora/commit/531b52ac3822d0b62089606ca6c3c0bcc39c11eb) | PolyForm Noncommercial 1.0.0 | Read the whole case in order, scope by scope, with progress; lanes in order of compromise |
+| [0.6](#06-reading-through) | 2026-12-01 | [`ca4d85d`](https://github.com/cablepull/tempora/commit/ca4d85d36dd8a02cbd78f0af3bd060904cbd6d31) (0.6.1) | PolyForm Noncommercial 1.0.0 | Read the whole case in order, scope by scope, with progress; lanes in order of compromise |
 | [0.5](#05-scopes-and-assets) | 2026-12-01 | [`73b5a60`](https://github.com/cablepull/tempora/commit/73b5a60da363bcfbc4c2934d3d63b9872db601e2) | PolyForm Noncommercial 1.0.0 | Case, group and asset scopes; a computed compromise status for every asset; drill down and back |
 | [0.4](#04-how-much-each-mark-deserves) | 2026-12-01 | [`55bdc76`](https://github.com/cablepull/tempora/commit/55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7) (0.4.3) | PolyForm Noncommercial 1.0.0 | Evidence graded by strength, sources and origin; a view that hides what is not relevant; CSV export; a detachable panel |
 | [0.3](#03-relevance) | 2026-11-30 | [`17fd5fa`](https://github.com/cablepull/tempora/commit/17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd) | PolyForm Noncommercial 1.0.0 | A hypothesis lens, a walkthrough for every hypothesis, live additions |
@@ -28,7 +28,12 @@ Use the newest commit of a version unless you need to reproduce an older page ex
 
 ## 0.6: reading through
 
-Commit `531b52ac3822d0b62089606ca6c3c0bcc39c11eb`, 2026-12-01. Decision: [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
+| Release | Commit | Date |
+|---|---|---|
+| 0.6.1 | `ca4d85d36dd8a02cbd78f0af3bd060904cbd6d31` | 2026-12-01 |
+| 0.6.0 | `531b52ac3822d0b62089606ca6c3c0bcc39c11eb` | 2026-12-01 |
+
+Decision: [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
 
 - **Read through.** Next at the end of a scope's story carries on into the next scope: the
   case, then each group and its assets, then assets in no group. The button names where it goes.
@@ -49,6 +54,12 @@ Commit `531b52ac3822d0b62089606ca6c3c0bcc39c11eb`, 2026-12-01. Decision: [ADR 00
 - **Fixes:** going back from a scope restores the lane grouping. A source counts as watching an
   asset only if it saw it inside the incident window, or both before and after it. A scope with
   nothing recorded has a page and an empty walkthrough.
+
+### 0.6.1 (`ca4d85d`)
+
+- **Back and forward buttons in the case panel's header,** with the step count between them.
+  They stay in reach however far the panel is scrolled, work when it is detached, and carry on
+  into the next scope like Next does. Each says where it leads on hover.
 
 ---
 

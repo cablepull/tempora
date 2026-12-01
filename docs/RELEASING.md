@@ -8,7 +8,7 @@ commit through jsDelivr's GitHub endpoint. No build step and no npm package are 
 ```html
 <div id="app" style="height:100vh"></div>
 <script type="module">
-  const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@531b52ac3822d0b62089606ca6c3c0bcc39c11eb/';
+  const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@ca4d85d36dd8a02cbd78f0af3bd060904cbd6d31/';
   const { mount } = await import(base + 'src/index.js');
   await mount('#app', dataset);
 </script>
@@ -80,7 +80,7 @@ serve files as they are.
 |---|---|
 | `index.html` | home page, with a live example in the hero |
 | `examples/index.html` | releases-by-examples matrix |
-| `examples/view.html` | runs one example on one release: `?v=0.6.0&s=gaps` (also `&step=`, `&mode=3d`, `&embed=1`, `&live=1`) |
+| `examples/view.html` | runs one example on one release: `?v=0.6.1&s=gaps` (also `&step=`, `&mode=3d`, `&embed=1`, `&live=1`) |
 | `examples/dev.html` | runs the examples from the source in the working tree, for development |
 | `site/releases.json` | the list of releases: version, tag, commit, licence, which examples it has |
 | `site/examples.json` | names and descriptions of the examples |
