@@ -15,6 +15,7 @@ features are in [`docs/adr/`](docs/adr/README.md). How to cut a release is in
 
 | Version | Date | Commit | Licence | In one line |
 |---|---|---|---|---|
+| [0.6](#06-reading-through) | 2026-12-01 | [`531b52a`](https://github.com/cablepull/tempora/commit/531b52ac3822d0b62089606ca6c3c0bcc39c11eb) | PolyForm Noncommercial 1.0.0 | Read the whole case in order, scope by scope, with progress; lanes in order of compromise |
 | [0.5](#05-scopes-and-assets) | 2026-12-01 | [`73b5a60`](https://github.com/cablepull/tempora/commit/73b5a60da363bcfbc4c2934d3d63b9872db601e2) | PolyForm Noncommercial 1.0.0 | Case, group and asset scopes; a computed compromise status for every asset; drill down and back |
 | [0.4](#04-how-much-each-mark-deserves) | 2026-12-01 | [`55bdc76`](https://github.com/cablepull/tempora/commit/55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7) (0.4.3) | PolyForm Noncommercial 1.0.0 | Evidence graded by strength, sources and origin; a view that hides what is not relevant; CSV export; a detachable panel |
 | [0.3](#03-relevance) | 2026-11-30 | [`17fd5fa`](https://github.com/cablepull/tempora/commit/17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd) | PolyForm Noncommercial 1.0.0 | A hypothesis lens, a walkthrough for every hypothesis, live additions |
@@ -22,6 +23,32 @@ features are in [`docs/adr/`](docs/adr/README.md). How to cut a release is in
 | [0.1](#01-the-timeline) | 2026-11-28 | [`e87b497`](https://github.com/cablepull/tempora/commit/e87b4975014d5d2361740a458a6fda2e3865af53) | MIT | Uncertain time, clock correction, ordering constraints, evidence gaps, hypotheses, 2D and 3D |
 
 Use the newest commit of a version unless you need to reproduce an older page exactly.
+
+---
+
+## 0.6: reading through
+
+Commit `531b52ac3822d0b62089606ca6c3c0bcc39c11eb`, 2026-12-01. Decision: [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
+
+- **Read through.** Next at the end of a scope's story carries on into the next scope: the
+  case, then each group and its assets, then assets in no group. The button names where it goes.
+  The arrow keys do the same, and Prev walks back. `readStep`, `reading`.
+- **Reading order** is earliest compromise first, following the intrusion, or worst status
+  first. `setReadOrder`.
+- **Nothing relevant is left out.** Every claim at a scope appears in that scope's story, and a
+  group's story names each of its assets in one line with a link. Assets with no evidence that
+  were watched are skipped and counted.
+- **Needs attention.** The case and group pages list assets that are disputed, not assessable,
+  or hold evidence the leading explanation depends on.
+- **Progress.** "14 of 52 read" per scope and for the case, with a mark on assets not read yet.
+  `progress`.
+- **Lanes in order of compromise** (`pivot: "spread"`): assets top to bottom in the order they
+  were compromised, then those not assessable, then the rest.
+- **What watched each asset.** A table of sources, gaps inside the incident window, and coverage.
+- **Long asset lists** get a box to filter them by name or status.
+- **Fixes:** going back from a scope restores the lane grouping. A source counts as watching an
+  asset only if it saw it inside the incident window, or both before and after it. A scope with
+  nothing recorded has a page and an empty walkthrough.
 
 ---
 
@@ -208,7 +235,7 @@ which still applies to this commit.
 
 ## Decided, not released
 
-- **0.6:** reading through every scope, with coverage guarantees, read-through order and progress. [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
+Nothing is decided and unreleased. Ideas and deferred work are listed in the notes.
 
 What is deferred and what is known not to work well is in [`docs/NEXT.md`](docs/NEXT.md).
 

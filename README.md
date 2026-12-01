@@ -143,7 +143,7 @@ How the parts interact is drawn in [docs/INTERACTIONS.md](docs/INTERACTIONS.md).
 No install is needed. Pin a commit hash or a release tag:
 
 ```js
-const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@73b5a60da363bcfbc4c2934d3d63b9872db601e2/';
+const base = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@531b52ac3822d0b62089606ca6c3c0bcc39c11eb/';
 const { mount } = await import(base + 'src/index.js');
 await mount('#app', dataset);
 ```
