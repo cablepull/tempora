@@ -1,6 +1,6 @@
 # ADR 0003: One page shape at every scope, drilling as a stack, and reading through
 
-- **Status:** Accepted. Decisions 1 to 6 and 10 are implemented in release 0.5.0; decisions 7 to 9 (the guarantees, read-through and progress) are not, and are planned for 0.6.
+- **Status:** Accepted. Decisions 1 to 6 and 10 are implemented in release 0.5.0; decisions 7 to 9 (the guarantees, read-through and progress) in release 0.6.0.
 - **Date:** 2026-12-01
 - **Decided by:** Mehmet Yilmaz (cablepull)
 - **Depends on:** [ADR 0002](0002-scopes-and-asset-assessment.md)
@@ -127,3 +127,21 @@ flowchart TD
 - Going back does not restore the lane grouping if a step changed it.
 - The count line names the lens; per-event "why am I seeing this" is in the CSV (`why_included`)
   and not yet on the graph.
+
+## Implementation notes (0.6.0)
+
+- **Reading order** defaults to earliest compromise first, with worst status first as a switch
+  (decided 2026-12-01). The order is: the case's story, each group with its assets, then assets
+  in no group.
+- **Guarantee 7a** (every claim in its scope's story) is tested for every asset and group lens.
+- **Guarantee 7b** is met for groups by a generated step naming each member in one line, with
+  links. At the case scope the written investigation is not altered; the scope page lists the
+  groups instead.
+- **Guarantee 7c** is met by a "Needs attention" list on the case and group pages: assets that
+  are disputed, not assessable, or hold a linchpin. It is a list on the page, not a sentence in
+  the story.
+- **Skipped assets** are those with no claims that were watched; they are counted, not listed in
+  the reading order.
+- **Progress** is kept in the page and lost on reload.
+- **Fixed on the way:** going back restores the lane grouping; a source counts as watching an
+  asset only if it saw it inside the incident window, or both before and after it.

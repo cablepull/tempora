@@ -158,7 +158,7 @@ export function mountViewer(el, tl, opts = {}) {
   const stat = h('span', { class: 'tp-stat' });
   const b2 = h('button', { onclick: () => setMode('2d') }, '2D'), b3 = h('button', { onclick: () => setMode('3d') }, '3D');
   const sel = (items, cur, fn) => { const e = h('select', { onchange: () => fn(e.value) }, items.map(([v, t]) => h('option', { value: v, selected: v === cur ? '' : null }, t))); return e; };
-  const pivotSel = sel([['entity', 'entity'], ['source', 'evidence source'], ['kind', 'event kind'], ['group', 'group'], ['origin', 'origin of data']], tl.view.pivot, (v) => tl.setPivot(v));
+  const pivotSel = sel([['entity', 'entity'], ['source', 'evidence source'], ['kind', 'event kind'], ['group', 'group'], ['origin', 'origin of data'], ['spread', 'order of compromise']], tl.view.pivot, (v) => tl.setPivot(v));
   const lensName = (id = tl.view.hypothesis) => { const L = tl.lens(id); return L && L.kind ? L.label : id; };
   const hypItems = () => { const L = tl.lens(); return [['', 'none'], ...tl.hyp.map((x) => [x.id, `${x.id}: ${x.name}`]), ...(L && L.kind ? [[L.id, `${L.kind}: ${L.label}`]] : [])]; };
   const hypSel = sel(hypItems(), tl.view.hypothesis || '', (v) => tl.setHypothesis(v || null));
@@ -345,6 +345,12 @@ export function mountViewer(el, tl, opts = {}) {
     ].filter(Boolean));
   }
 
+  // Reading through: Next at the end of a scope carries on into the next one (ADR 0003).
+  const reads = () => tl.scopes().lenses.size > 0;
+  function afterRead(it) { if (!it) return; hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t))); hypSel.value = tl.view.hypothesis || '';
+    const st = tl.steps()[tl.view.step], L = tl.lens(); if (st) enter(st); else if (L && L.byEvent.size) animateTo(...extent([...L.byEvent.keys()])); }
+  function next() { const n = tl.steps().length, k = tl.view.step; if (k + 1 < n) return go(k + 1); if (reads()) afterRead(tl.readStep(1)); }
+  function prev() { const k = tl.view.step; if (k > 0) return go(k - 1); if (reads()) afterRead(tl.readStep(-1)); }
   function switchStory(id) { const land = tl.setStory(id); if (land >= 0) enter(tl.steps()[land]); }
   function go(k) { const st = tl.goStep(k); if (st) enter(st); }
   function enter(st) {
@@ -482,10 +488,28 @@ export function mountViewer(el, tl, opts = {}) {
   const partLine = (o) => `${o.direct} direct, ${o.correlated} correlated, ${o.suspected} suspected`;
   function scopeNodes() {
     const sc = tl.scopes(); if (!sc.lenses.size) return null;
-    const scope = tl.scope(), path = tl.scopePath(), all = [...sc.assess.values()].sort((a, b) => b.rank - a.rank || (a.since ?? Infinity) - (b.since ?? Infinity));
+    const scope = tl.scope(), path = tl.scopePath(), all = [...sc.assess.values()].sort((a, b) => b.rank - a.rank || (a.since ?? Number.MAX_VALUE) - (b.since ?? Number.MAX_VALUE));
     const crumb = h('div', { class: 'tp-crumb' }, tl.scopeStack.length ? h('button', { title: 'Back to exactly where you were', onclick: backScope }, '‹ Back') : null,
       path.map((pt, k) => [k ? '›' : null, k === path.length - 1 ? h('b', {}, pt.label) : h('a', { onclick: () => { tl.setScope(pt.kind === 'case' ? { kind: 'case' } : { kind: pt.kind, id: pt.id }); const st = tl.steps()[tl.view.step]; if (st) enter(st); } }, pt.label)]));
     let q, ans, standing = null, inside = null, open = null;
+    const pr = tl.progress(scope), whole = tl.progress(), lpEvents = linchpins(tl).events;
+    const progress = h('div', { style: 'margin-top:8px;color:#9aa6b8;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center' },
+      h('span', { title: 'Steps and pages you have been on, in this browser tab' }, scope.kind === 'case' ? `${whole.read} of ${whole.total} read` : `${pr.read} of ${pr.total} read here · ${whole.read} of ${whole.total} in the case`),
+      whole.skipped ? h('span', { title: 'Assets with no evidence that were watched: reading through passes over them' }, `${whole.skipped} skipped`) : null,
+      h('label', { style: 'display:flex;gap:5px;align-items:center' }, 'Read', sel([['earliest', 'in order of compromise'], ['worst', 'worst first']], tl.view.readOrder || 'earliest', (v) => tl.setReadOrder(v))));
+    const unread = (a) => { const p = tl.progress({ kind: 'asset', id: a.entity.id }); return p.total && p.read < p.total; };
+    const rowU = (a) => { const r = assetRow(a); if (unread(a)) r.append(h('span', { title: 'Not read yet', style: `color:${th.fresh}` }, '●')); return r; };
+    // A long list gets a box to narrow it. It filters the rows in place, so typing keeps its focus.
+    const listOf = (items) => { const rows = items.map((a) => { const r = rowU(a); r.dataset.k = `${a.entity.name || ''} ${a.entity.id} ${a.label}`.toLowerCase(); return r; });
+      if (rows.length <= 12) return rows;
+      const box = h('input', { type: 'search', placeholder: `Filter ${rows.length} assets by name or status`, style: 'width:100%;margin:4px 0', oninput: () => { const v = box.value.trim().toLowerCase(); for (const r of rows) r.style.display = !v || r.dataset.k.includes(v) ? '' : 'none'; } });
+      return [box, rows]; };
+    const attention = (items) => { const need = items.filter((a) => a.status === 'disputed' || a.status === 'not-assessable' || [...a.byEvent.keys()].some((i) => lpEvents.has(i)));
+      return need.length ? [h('h3', {}, 'Needs attention'), need.map((a) => { const r = rowU(a); r.title = a.status === 'disputed' ? 'Strong evidence points both ways' : a.status === 'not-assessable' ? 'Nothing watched it for the whole incident window' : 'Holds evidence the leading explanation depends on'; return r; })] : null; };
+    const coverage = (items) => h('details', {}, h('summary', { style: 'cursor:pointer;color:#9aa6b8;margin-top:8px' }, 'What watched each asset'),
+      h('table', { class: 'tp-mx' }, h('tr', {}, h('th', {}, 'Asset'), h('th', {}, 'Sources'), h('th', {}, 'Gaps in window'), h('th', {}, 'Coverage')),
+        items.map((a) => h('tr', { title: a.sources.map((x) => x.name || x.id).join(', ') || 'no source' }, h('td', {}, a.entity.name || a.entity.id), h('td', {}, String(a.sources.length)), h('td', {}, String(a.gaps.length)),
+          h('td', { style: `color:${a.coverage === 'full' ? th.support : a.coverage === 'partial' ? '#e0b34a' : th.contradict}` }, a.coverage === 'full' ? 'whole window' : a.coverage === 'partial' ? 'gaps' : 'none')))));
     if (scope.kind === 'case') {
       const lp = linchpins(tl), lead = tl.hyp.find((x) => x.id === lp.leader), counts = {}; for (const a of all) counts[a.status] = (counts[a.status] || 0) + 1;
       q = 'What happened?';
@@ -493,14 +517,14 @@ export function mountViewer(el, tl, opts = {}) {
       standing = h('div', { style: 'margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 6px' }, Object.keys(ASSET).filter((k) => counts[k]).map((k) => h('span', {}, chip(k), ` ${counts[k]}`)));
       const loose = all.filter((a) => a.entity.scope == null && (a.claims || a.status === 'not-assessable'));
       inside = [h('h3', {}, 'What is inside'), [...sc.lenses.values()].filter((l) => l.kind === 'group').map((l) => h('div', { class: 'tp-asset', onclick: () => openScope({ kind: 'group', id: l.key }) }, chip(l.worst), h('span', { class: 'n' }, l.label), h('span', { class: 'w' }, `${l.members.length} assets`))),
-        loose.length ? [h('div', { class: 'tp-split' }, 'Not in a group:'), loose.map(assetRow)] : null];
+        loose.length ? [h('div', { class: 'tp-split' }, 'Not in a group:'), listOf(loose)] : null, attention(all), coverage(all)];
       const na = all.filter((a) => a.status === 'not-assessable');
       open = na.length ? [h('h3', {}, 'What is open'), h('div', { style: 'color:#9aa6b8' }, `${na.length} asset${na.length === 1 ? '' : 's'} cannot be assessed: nothing points to compromise, and nothing watched ${na.length === 1 ? 'it' : 'them'} for the whole incident window.`)] : null;
     } else if (scope.kind === 'group') {
       const L = tl.lens(); if (!L) return crumb;
       q = L.question; ans = L.answer; const t = tally(tl, L.id);
       standing = h('div', { style: 'color:#9aa6b8;margin-top:4px' }, `For compromise: ${partLine(t.for)}. Against: ${partLine(t.against)}. ${t.sources} independent sources.`);
-      inside = [h('h3', {}, 'What is inside'), [...L.members].sort((a, b) => b.rank - a.rank).map(assetRow)];
+      inside = [h('h3', {}, 'What is inside'), listOf([...L.members].sort((a, b) => b.rank - a.rank)), attention(L.members), coverage(L.members)];
     } else {
       const a = sc.assess.get(s.entities.idx(scope.id)); if (!a) return crumb;
       const L = tl.lens(), t = L ? tally(tl, L.id) : null, name = a.entity.name || a.entity.id;
@@ -514,21 +538,25 @@ export function mountViewer(el, tl, opts = {}) {
         want.map(({ i, w }) => h('div', { style: 'padding:3px 0' }, h('span', { class: 'tp-tag', style: 'color:#e0b34a' }, w.status || 'open'), `${w.what} (for ${s.rows[i].id})`, w.where ? h('span', { class: 'tp-why' }, 'from: ' + w.where) : null))] : null;
       if (a.window.assumed) open = [open, h('div', { class: 'tp-why', style: 'margin-top:4px' }, 'The incident window was not stated; it is assumed from the earliest and latest claimed evidence.')];
     }
-    return h('div', { class: 'tp-sec' }, crumb, h('div', { class: 'tp-q' }, q), h('div', { class: 'tp-ans' }, ans), standing, inside, open);
+    return h('div', { class: 'tp-sec' }, crumb, h('div', { class: 'tp-q' }, q), h('div', { class: 'tp-ans' }, ans), standing, progress, inside, open);
   }
   function renderSide() {
     const story = tl.story(), steps = tl.steps(), k = tl.view.step, st = steps[k];
     otherEl = null;
     const nav = h('div', { class: 'tp-nav' },
-      h('button', { onclick: () => go(Math.max(0, k - 1)) }, '‹ Back'), h('button', { onclick: () => go(k + 1) }, k < 0 ? 'Start walkthrough ›' : 'Next ›'),
+      h('button', { onclick: prev, title: 'Previous step, or the scope before this one' }, '‹ Prev'),
+      (() => { const rd = tl.reading(), at = tl.readIndex(), nx = reads() ? rd.items[at + 1] : null, last = k >= steps.length - 1 && steps.length > 0 || (!steps.length && reads());
+        const label = k < 0 && steps.length ? 'Start walkthrough ›' : !last ? 'Next ›' : nx ? `Next: ${nx.label} ›` : 'End of the case';
+        return h('button', { disabled: last && !nx ? '' : null, onclick: next, title: last && nx ? 'Carry on reading into the next scope' : '' }, label); })(),
       h('span', {}, k < 0 ? `${steps.length} steps` : `${k + 1} / ${steps.length}`), k >= 0 ? h('button', { onclick: () => tl.leaveStep(), title: 'Keep the view, drop the step focus' }, 'Explore freely') : null);
     const picker = tl.stories.length > 1 ? h('label', { style: 'display:flex;gap:6px;align-items:center;color:#9aa6b8;margin-bottom:6px' }, 'Walkthrough',
       sel([...tl.stories, ...(tl.stories.includes(story) ? [] : [story])].map((x) => [x.id, x.name + (x.generated ? ' (generated)' : '')]), story.id, (id) => { if (tl.scope().kind !== 'case') tl.setScope({ kind: 'case' }); switchStory(id); })) : null;
     const narr = steps.length || s.meta.blurb || picker ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'), picker,
       st ? [h('div', { class: 'tp-step-title' }, st.title), h('div', { class: 'tp-step-text' }, st.text),
-        st.generated ? h('div', { style: 'margin-top:4px;color:#7c8798' }, 'Generated from this hypothesis’s claims; nobody wrote this text.') : null,
+        st.children ? h('div', { style: 'margin-top:6px' }, st.children.map((id) => { const a = tl.scopes().assess.get(s.entities.idx(id)); return a ? assetRow(a) : null; })) : null,
+        st.generated ? h('div', { style: 'margin-top:4px;color:#7c8798' }, 'Generated from the recorded claims; nobody wrote this text.') : null,
         st.asOf != null ? h('div', { style: 'margin-top:6px;color:#e0b34a' }, `Showing only evidence known by ${fmtTime(st.asOf, US.min)} UTC`) : null]
-        : h('div', { class: 'tp-step-text' }, story.generated ? `A walkthrough built from what ${story.hypothesis} claims about the evidence, in time order, ending with what it cannot explain.` : s.meta.blurb || ''), steps.length ? nav : null,
+        : h('div', { class: 'tp-step-text' }, story.generated ? `A walkthrough built from what ${story.hypothesis} claims about the evidence, in time order, ending with what it cannot explain.` : s.meta.blurb || ''), steps.length || reads() ? nav : null,
       st ? lensNodes(st, steps, k) : null) : null;
 
     let detail = null;
@@ -603,12 +631,12 @@ export function mountViewer(el, tl, opts = {}) {
     if (what !== 'view') { renderSide(); renderPop(); renderNote(); syncMenu(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
     if (what === 'engine') engSel.value = tl.engine.name;
   });
-  const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'q' || ev.key === 'Q') tl.setQuiet({ hide: !tl.view.quiet.hide }); else if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); else if (ev.key === 'Escape') tl.select(-1); };
+  const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'q' || ev.key === 'Q') tl.setQuiet({ hide: !tl.view.quiet.hide }); else if (ev.key === 'ArrowRight') next(); else if (ev.key === 'ArrowLeft') prev(); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
   setMode(opts.mode === '3d' ? '3d' : '2d'); placeSide(); renderSide(); renderNote(); syncMenu();
 
   return {
-    setMode, go, setStory: switchStory, openScope, backScope, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
+    setMode, go, next, prev, setStory: switchStory, openScope, backScope, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
     destroy() { cancelAnimationFrame(anim); off(); document.removeEventListener('click', closeMenu); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }

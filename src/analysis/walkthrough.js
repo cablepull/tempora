@@ -37,6 +37,11 @@ export function generateWalkthrough(tl, hyp) {
     return { title: `${k + 1}. ${g.cluster ? g.cluster.name : 'Around ' + day}`, text: parts.join(' '), window: span(idx), cites: idx.map((i) => s.rows[i].id), hypothesis: hyp.id, generated: true };
   });
   // The closing step: what contradicts the hypothesis, and what it says nothing about.
+  if (hyp.kind === 'group') {                        // a parent names each child in one line and links to it
+    const members = [...hyp.members].sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || b.rank - a.rank), ev = members.flatMap((a) => [...a.byEvent.keys()]);
+    out.push({ title: `${out.length + 1}. The assets in ${hyp.label}`, text: members.map((a) => `${a.entity.name || a.entity.id}: ${a.label.toLowerCase()}${a.since != null ? ' since ' + fmtTime(a.since, US.min) : ''}.`).join(' '),
+      window: ev.length ? span(ev) : [s.range[0], s.range[1]], cites: [], children: members.map((a) => a.entity.id), hypothesis: hyp.id, generated: true });
+  }
   if (hyp.kind) {                                    // an asset or a group: the closing step says what limits the answer
     const against = claims.filter((x) => x.claim.stance === 'contradict').map((x) => x.i);
     out.push({ title: `${out.length + 1}. What limits this answer`, text: hyp.answer, window: against.length ? span(against) : claims.length ? span(claims.map((x) => x.i)) : [s.range[0], s.range[1]],

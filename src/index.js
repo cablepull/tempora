@@ -22,4 +22,4 @@ export { mountViewer } from './ui/viewer.js';
 export { mount } from './ui/mount.js';
 export { DARK, LIGHT } from './render/theme.js';
 export { VERSION } from './version.js';
-export { assessAssets, scopeLenses, statusFrom, incidentWindow, STATUS as ASSET_STATUS } from './analysis/assets.js';
+export { assessAssets, scopeLenses, statusFrom, incidentWindow, readingList, worthReading, STATUS as ASSET_STATUS } from './analysis/assets.js';

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { make, scenarios } from './helpers.mjs';
-import { statusFrom, assessAssets, incidentWindow } from '../src/analysis/assets.js';
+import { statusFrom, incidentWindow, readingList } from '../src/analysis/assets.js';
 import { exportCSV } from '../src/export/csv.js';
 import { validate } from '../src/analysis/validate.js';
 
@@ -14,13 +14,14 @@ const base = () => ({
     { id: 'ws7', name: 'ws7', scope: 'Office', claims: [{ event: 'a', stance: 'support', weight: 3, note: 'tool ran' }, { event: 'b', stance: 'support', weight: 2 }] },
     { id: 'ws8', name: 'ws8', scope: 'Office', claims: [{ event: 'c', stance: 'support', weight: 2 }, { event: 'd', stance: 'contradict', weight: 3, note: 'clean image' }] },
     { id: 'ws9', name: 'ws9', scope: 'Office', claims: [{ event: 'e', stance: 'support', weight: 1 }, { event: 'f', stance: 'contradict', weight: 3 }] },
-    { id: 'quiet', name: 'quiet', scope: 'Servers' }, { id: 'blind', name: 'blind', scope: 'Servers' }, { id: 'unseen', name: 'unseen' },
+    { id: 'quiet', name: 'quiet', scope: 'Servers' }, { id: 'blind', name: 'blind', scope: 'Servers' }, { id: 'unseen', name: 'unseen' }, { id: 'stale', name: 'stale' },
   ],
   events: [
     { id: 'a', entity: 'ws7', source: 'edr', label: 'tool', t: T + '09:10:00Z', sev: 4 }, { id: 'b', entity: 'ws7', source: 'fw', label: 'flow', t: T + '09:05:00Z' },
     { id: 'c', entity: 'ws8', source: 'edr', label: 'odd logon', t: T + '10:00:00Z' }, { id: 'd', entity: 'ws8', source: 'edr', label: 'clean image', t: T + '11:00:00Z' },
     { id: 'e', entity: 'ws9', source: 'edr', label: 'hint', t: T + '10:30:00Z' }, { id: 'f', entity: 'ws9', source: 'edr', label: 'sweep', t: T + '11:30:00Z' },
-    { id: 'g', entity: 'blind', source: 'old', label: 'heartbeat', t: T + '08:00:00Z' },
+    { id: 'g', entity: 'blind', source: 'old', label: 'heartbeat', t: T + '08:00:00Z' }, { id: 'h', entity: 'blind', source: 'old', label: 'heartbeat', t: T + '13:00:00Z' },
+    { id: 'k', entity: 'stale', source: 'edr', label: 'last seen', t: T + '07:00:00Z' },
   ],
   gaps: [{ source: 'old', t0: T + '09:30:00Z', t1: T + '10:30:00Z', cause: 'outage', reason: 'collector down' }],
   hypotheses: [{ id: 'H1', name: 'x', claims: [{ event: 'a', stance: 'support', weight: 3 }] }],
@@ -43,6 +44,7 @@ test('assets are assessed from claims on the entity, with coverage and a start t
   assert.equal(st(tl, 'quiet').status, 'no-evidence', 'declared coverage, no gap');
   assert.equal(st(tl, 'blind').status, 'not-assessable', 'its only source has a gap in the window'); assert.equal(st(tl, 'blind').gaps.length, 1);
   assert.equal(st(tl, 'unseen').status, 'not-assessable'); assert.equal(st(tl, 'unseen').coverage, 'none');
+  assert.equal(st(tl, 'stale').coverage, 'none', 'a source that saw it only before the window is not watching it');
   assert.deepEqual(incidentWindow(tl).assumed, false);
   const ds = base(); delete ds.meta.incidentWindow; const t2 = await make(ds, 'js');
   assert.equal(incidentWindow(t2).assumed, true);
@@ -59,7 +61,7 @@ test('an asset or a group is a lens: it hides, tallies and has a walkthrough mad
   const tl = await make(base(), 'js');
   assert.equal(tl.stories.length, 2, 'no asset stories are built up front');
   tl.setHypothesis('asset:ws8');
-  assert.equal(tl.hiding, true); assert.deepEqual(tl.hidden(), { shown: 2, total: 7, hiding: true });
+  assert.equal(tl.hiding, true); assert.deepEqual(tl.hidden(), { shown: 2, total: 9, hiding: true });
   const g = tl.lens('group:Office');
   assert.equal(g.worst, 'confirmed'); assert.deepEqual(g.counts, { confirmed: 1, disputed: 1, cleared: 1 }); assert.equal(g.byEvent.size, 6);
   const story = tl.storyById('hyp:asset:ws7');
@@ -104,7 +106,7 @@ test('validate: asset claims and their metadata', () => {
 test('CSV carries assets and their claims, narrowed to the scope', async () => {
   const tl = await make(base(), 'js'), rows = (t, k) => t.split('\r\n').filter((l) => l.startsWith(k + ','));
   const all = exportCSV(tl, { now: 0 });
-  assert.equal(rows(all, 'asset').length, 6); assert.ok(all.includes('incident_window,2026-04-07T09:00:00.000000Z to 2026-04-07T12:00:00.000000Z'));
+  assert.equal(rows(all, 'asset').length, 7); assert.ok(all.includes('incident_window,2026-04-07T09:00:00.000000Z to 2026-04-07T12:00:00.000000Z'));
   assert.equal(rows(all, 'claim').filter((l) => l.includes('asset:')).length, 6);
   assert.ok(all.indexOf('incident_window') < all.indexOf('\r\nevent,'), 'view rows come first');
   tl.pushScope({ kind: 'asset', id: 'ws7' });
@@ -117,4 +119,51 @@ test('the gaps example assesses its assets as designed', async () => {
   assert.equal(by('bastion-1'), 'confirmed'); assert.equal(by('bastion-2 (standby)'), 'cleared'); assert.equal(by('Cluster API'), 'likely');
   assert.equal(by('node-b'), 'suspected'); assert.equal(by('203.0.113.9 (unknown host)'), 'not-assessable');
   assert.equal([...tl.scopes().lenses.values()].filter((l) => l.kind === 'group').length, 5);
+});
+
+// ---- 0.6: reading through -------------------------------------------------------------------
+test('every claim at a scope appears in that scope\u2019s story, and a group names each of its assets', async () => {
+  for (const ds of [base(), scenarios.find((x) => x.id === 'gaps').build()]) {
+    const tl = await make(ds, 'js');
+    for (const lens of tl.scopes().lenses.values()) {
+      const story = tl.storyById('hyp:' + lens.id), cited = new Set(story.steps.flatMap((x) => x.cites));
+      for (const i of lens.byEvent.keys()) assert.ok(cited.has(tl.store.rows[i].id), `${lens.id} story misses ${tl.store.rows[i].id}`);
+      if (lens.kind === 'group') { const named = story.steps.find((x) => x.children); assert.deepEqual([...named.children].sort(), lens.members.map((a) => a.entity.id).sort()); for (const a of lens.members) assert.ok(named.text.includes(a.entity.name || a.entity.id)); }
+    }
+  }
+});
+
+test('reading through visits the case, then groups and their assets in order of compromise, skipping what has nothing to say', async () => {
+  const tl = await make(base(), 'js'), r = tl.reading(), order = []; let last = '';
+  for (const it of r.items) { const k = it.scope.kind + ':' + (it.scope.id || ''); if (k !== last) { order.push(k); last = k; } }
+  assert.deepEqual(order, ['case:', 'group:Office', 'asset:ws7', 'asset:ws8', 'asset:ws9', 'group:Servers', 'asset:blind', 'asset:unseen', 'asset:stale']);
+  assert.equal(r.skipped, 1, 'quiet has no evidence and was watched');
+  tl.setReadOrder('worst');
+  assert.equal(tl.reading().items.find((it) => it.scope.kind === 'asset').scope.id, 'ws7');
+  tl.setReadOrder('earliest');
+  tl.goStep(0); const seen = [tl.readIndex()]; let it;
+  while ((it = tl.readStep(1))) seen.push(tl.readIndex());
+  assert.deepEqual(seen, r.items.map((_, k) => k), 'Next visits every item once, in order');
+  assert.deepEqual(tl.progress(), { read: r.items.length, total: r.items.length, skipped: 1 });
+  assert.equal(tl.readStep(1), null);
+  assert.equal(tl.scope().id, 'stale'); assert.equal(tl.view.hypothesis, null, 'an asset with no claims is a page with no lens');
+  while (tl.readStep(-1)); assert.equal(tl.scope().kind, 'case'); assert.equal(tl.view.step, 0);
+});
+
+test('crossing into an asset while reading keeps the breadcrumb and Back', async () => {
+  const tl = await make(base(), 'js'); tl.goStep(1);
+  tl.readStep(1); assert.deepEqual(tl.scope(), { kind: 'group', id: 'Office' });
+  while (tl.scope().kind !== 'asset') tl.readStep(1);
+  assert.deepEqual(tl.scopePath().map((p) => p.label), ['Assets', 'Office', 'ws7']); assert.equal(tl.hiding, true);
+  assert.equal(tl.popScope(), true); assert.deepEqual(tl.scope(), { kind: 'group', id: 'Office' });
+  const p = tl.progress({ kind: 'group', id: 'Office' }); assert.ok(p.read >= 1 && p.read < p.total);
+  assert.ok(readingList(tl).items.length === tl.reading().items.length);
+});
+
+test('lanes can follow the order of compromise, and going back restores the lane grouping', async () => {
+  const tl = await make(base(), 'js');
+  tl.setPivot('spread');
+  assert.deepEqual(tl.pivot.lanes.map((l) => l.key).slice(0, 2), ['ws7', 'ws8']); assert.equal(tl.pivot.lanes[0].group, '1 compromised, in order');
+  tl.setPivot('source'); tl.pushScope({ kind: 'asset', id: 'ws7' }); tl.setPivot('entity'); tl.popScope();
+  assert.equal(tl.view.pivot, 'source');
 });

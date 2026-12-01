@@ -8,7 +8,7 @@ import { evaluateHypotheses } from '../analysis/hypotheses.js';
 import { validate, ENUMS } from '../analysis/validate.js';
 import { generateWalkthrough } from '../analysis/walkthrough.js';
 import { lintNarrative } from '../analysis/narrative.js';
-import { scopeLenses } from '../analysis/assets.js';
+import { scopeLenses, readingList, STATUS as ASSET_STATUS } from '../analysis/assets.js';
 import { DEFAULT_TIERS, tier, tierRank, corroboration, distinguishes, linchpins, originOf } from '../analysis/standing.js';
 
 // A shallow, list-by-list copy: the timeline owns its lists (so append can change them) while
@@ -18,6 +18,8 @@ const copyData = (ds) => ({ ...ds, meta: { ...(ds.meta || {}) },
   gaps: [...(ds.gaps || [])], clusters: (ds.clusters || []).map((c) => ({ ...c, events: [...(c.events || [])] })),
   hypotheses: (ds.hypotheses || []).map((h) => ({ ...h, claims: [...(h.claims || [])] })),
   narrative: { ...(ds.narrative || {}), steps: [...((ds.narrative && ds.narrative.steps) || [])] } });
+
+const NO_STORY = { id: 'none', name: 'No walkthrough: nothing is recorded for this asset', steps: [], generated: true };
 
 export class Timeline {
   /**
@@ -48,7 +50,7 @@ export class Timeline {
     this.stats = { solve: null, conflicts: [] };
     // Live additions: what arrived or moved since the reader last acknowledged.
     this.fresh = new Set(); this.freshClaims = []; this.ghosts = new Map(); this.changes = [];
-    this.scopeStack = []; this._lazyStories = new Map(); this._scopes = null;
+    this.scopeStack = []; this._lazyStories = new Map(); this._scopes = null; this.readSet = new Set(); this._reading = null;
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -118,8 +120,18 @@ export class Timeline {
   }
 
   applyPivot() {
-    const p = this.pivot = this.store.pivot(this.view.pivot);
+    const spread = this.view.pivot === 'spread';
+    const p = this.pivot = this.store.pivot(spread ? 'entity' : this.view.pivot);
     p.shown = p.lanes.length;
+    if (spread) {
+      // Lanes in the order the assets were compromised, so the picture follows the intrusion.
+      const as = this.scopes().assess, s = this.store, key = (ln) => as.get(s.entities.idx(ln.key));
+      const order = [...p.lanes.keys()].sort((a, b) => { const x = key(p.lanes[a]), y = key(p.lanes[b]); return (x.since ?? Number.MAX_VALUE) - (y.since ?? Number.MAX_VALUE) || y.rank - x.rank || a - b; }), to = new Uint32Array(p.lanes.length);
+      order.forEach((old, now) => { to[old] = now; });
+      for (let i = 0; i < p.lane.length; i++) p.lane[i] = to[p.lane[i]];
+      p.lanes = order.map((k) => { const a = key(p.lanes[k]); return { ...p.lanes[k], group: a.since != null ? '1 compromised, in order' : a.status === 'not-assessable' ? '2 not assessable' : '3 ' + ASSET_STATUS[a.status].label.toLowerCase() }; });
+      p.by = 'entity'; p.spread = true;
+    }
     if (this.hiding && this.mask) {
       // Lanes with nothing left are folded: moved below the rest and not drawn.
       const m = this.mask, n = p.lanes.length, live = new Uint8Array(n);
@@ -242,6 +254,7 @@ export class Timeline {
   /** A walkthrough by id. Those for assets and groups are generated when first asked for. */
   storyById(id) {
     const st = this.stories.find((x) => x.id === id); if (st) return st;
+    if (id === 'none') return NO_STORY;                 // a scope with nothing recorded has a page and no walkthrough
     if (typeof id !== 'string' || !id.startsWith('hyp:')) return null;
     if (this._lazyStories.has(id)) return this._lazyStories.get(id);
     const lens = this.scopes().lenses.get(id.slice(4)); if (!lens) return null;
@@ -278,6 +291,7 @@ export class Timeline {
     const p = this.scopeStack.pop(); if (!p) return false;
     Object.assign(this.view, { scope: p.scope, story: this.storyById(p.story) ? p.story : 'main', hypothesis: this.lens(p.hypothesis) ? p.hypothesis : null, lensPinned: p.lensPinned, selected: p.selected < this.store.n ? p.selected : -1, cluster: p.cluster });
     this.view.step = this.steps()[p.step] ? p.step : -1;
+    if (p.pivot && p.pivot !== this.view.pivot) { this.view.pivot = p.pivot; this.applyPivot(); }
     const st = this.steps()[this.view.step]; this.filter.asOf = st && st.asOf != null ? st.asOf : Infinity;
     this.applyFilter(); this.view.t0 = p.t0; this.view.t1 = p.t1; this.emit('scope');
     return true;
@@ -289,7 +303,40 @@ export class Timeline {
     if (scope.kind === 'case') { this.scopeStack.length = 0; this.#enterScope({ kind: 'case' }, null); return true; }
     return this.pushScope(scope);
   }
-  #place() { const v = this.view; return { scope: this.scope(), story: v.story, step: v.step, hypothesis: v.hypothesis, lensPinned: v.lensPinned, selected: v.selected, cluster: v.cluster, t0: v.t0, t1: v.t1 }; }
+  // ---- reading through (ADR 0003) -------------------------------------------------------------
+  /** The whole case in reading order. `view.readOrder` is 'earliest' (default) or 'worst'. */
+  reading() { const o = this.view.readOrder || 'earliest', key = this.dataRev + ':' + o + ':' + this.tiers.correlated + ':' + this.tiers.direct; if (!this._reading || this._reading.key !== key) this._reading = { key, ...readingList(this, o) }; return this._reading; }
+  setReadOrder(o) { this.view.readOrder = o === 'worst' ? 'worst' : 'earliest'; this.emit('scope'); }
+  #readKey(it) { return (it.scope.kind === 'case' ? 'case' : it.scope.kind + ':' + it.scope.id) + '|' + (it.story || '') + '|' + it.step; }
+  /** Where the reader is in the reading order, or -1 when exploring off it. */
+  readIndex() { const sc = this.scope(), v = this.view, items = this.reading().items;
+    let k = items.findIndex((it) => it.scope.kind === sc.kind && it.scope.id === sc.id && (it.story || 'none') === v.story && it.step === v.step);
+    if (k < 0 && v.step < 0) k = items.findIndex((it) => it.scope.kind === sc.kind && it.scope.id === sc.id) - 1;      // on a scope's page, before its first step
+    return k; }
+  /** Move along the reading order by one. Crossing into another scope keeps the breadcrumb and Back working. Returns the item, or null at either end. */
+  readStep(dir = 1) {
+    const items = this.reading().items, at = this.readIndex(), k = at + dir;
+    if (k < 0 || k >= items.length) return null;
+    const it = items[k], sc = this.scope();
+    if (it.scope.kind !== sc.kind || it.scope.id !== sc.id) {
+      this.scopeStack.length = 0;
+      if (it.scope.kind !== 'case') { this.#enterScope({ kind: 'case' }, null); const e = it.scope.kind === 'asset' ? this.store.entities.get(it.scope.id) : null;
+        if (e && e.scope != null && this.lens('group:' + e.scope)) { this.scopeStack.push(this.#place()); this.#enterScope({ kind: 'group', id: e.scope }, this.lens('group:' + e.scope)); }
+        this.scopeStack.push(this.#place()); this.#enterScope(it.scope, this.lens(it.scope.kind + ':' + it.scope.id)); }
+      else this.#enterScope({ kind: 'case' }, null);
+    }
+    if (it.step >= 0) this.goStep(it.step); else { this.view.step = -1; this.markRead(); this.emit('scope'); }
+    return it;
+  }
+  /** Mark where the reader is as read. Called on every step entered; kept for this page only. */
+  markRead() { const k = this.readIndex(), it = this.reading().items[k]; if (it) this.readSet.add(this.#readKey(it)); }
+  /** How much has been read: of the whole case, or of one scope and what is inside it. */
+  progress(scope) {
+    const items = this.reading().items, groupOf = (it) => (it.scope.kind === 'asset' ? (this.store.entities.get(it.scope.id) || {}).scope : null);
+    const mine = !scope || scope.kind === 'case' ? items : items.filter((it) => (it.scope.kind === scope.kind && it.scope.id === scope.id) || (scope.kind === 'group' && groupOf(it) === scope.id));
+    return { read: mine.filter((it) => this.readSet.has(this.#readKey(it))).length, total: mine.length, skipped: this.reading().skipped };
+  }
+  #place() { const v = this.view; return { pivot: v.pivot, scope: this.scope(), story: v.story, step: v.step, hypothesis: v.hypothesis, lensPinned: v.lensPinned, selected: v.selected, cluster: v.cluster, t0: v.t0, t1: v.t1 }; }
   #enterScope(scope, lens) {
     const here = this.view.step >= 0 ? this.steps()[this.view.step] : null, mine = new Set(here ? here.cites || [] : []);
     if (this.view.selected >= 0 && this.store.rows[this.view.selected].id != null) mine.add(this.store.rows[this.view.selected].id);
@@ -297,7 +344,7 @@ export class Timeline {
     if (scope.kind === 'case') { this.view.story = 'main'; this.view.step = -1; this.view.hypothesis = null; this.view.lensPinned = false; }
     else {
       this.view.hypothesis = lens ? lens.id : null; this.view.lensPinned = !!lens;      // the reader opened it: the view follows
-      this.view.story = lens ? 'hyp:' + lens.id : 'main'; this.view.step = -1;
+      this.view.story = lens ? 'hyp:' + lens.id : 'none'; this.view.step = -1;
       if (lens) { const steps = this.steps(); let best = 0, land = 0; steps.forEach((st, k) => { const n = (st.cites || []).filter((c) => mine.has(c)).length; if (n > best) { best = n; land = k; } }); if (steps.length) this.view.step = land; }
     }
     this.applyFilter(); this.emit('scope');
@@ -357,6 +404,7 @@ export class Timeline {
     if (ENUMS.pivot.includes(st.pivot) && st.pivot !== this.view.pivot) { this.view.pivot = st.pivot; this.applyPivot(); }   // unknown values are ignored
     this.view.selected = -1; this.view.cluster = null;
     this.filter.asOf = st.asOf == null ? Infinity : st.asOf; this.applyFilter();
+    this.markRead();
     this.emit('step');
     return st;
   }

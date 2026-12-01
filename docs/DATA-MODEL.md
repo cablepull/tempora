@@ -127,6 +127,13 @@ step, hypothesis, selection and time window exactly. `setScope(scope)` jumps alo
 asset claim about it. `append` accepts `claims: [{ entity, event, stance, weight, note }]` and
 reports status changes as conclusions of kind `asset`.
 
+## Reading through (0.6)
+
+`timeline.reading()` returns `{ items, skipped }`: the whole case in reading order, each item
+`{ scope, story, step, label }`. `readStep(1)` and `readStep(-1)` move along it, crossing scopes
+and keeping the breadcrumb. `setReadOrder('earliest' | 'worst')`. `progress(scope?)` returns
+`{ read, total, skipped }`. `pivot: "spread"` orders entity lanes by when each was compromised.
+
 ## Adding to a live case
 
 `timeline.append(patch)` takes the same shapes, plus two that only make sense for a change:

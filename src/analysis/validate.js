@@ -11,7 +11,7 @@ export const ENUMS = {
   gapCause: ['tamper', 'outage', 'retention', 'offline', 'not-collected', 'rollback', 'unknown'],
   stance: ['support', 'contradict'],
   view: ['2d', '3d'],
-  pivot: ['entity', 'source', 'kind', 'group', 'origin'],
+  pivot: ['entity', 'source', 'kind', 'group', 'origin', 'spread'],
   quiet: ['remove'],
   confirmStatus: ['open', 'requested', 'obtained', 'unavailable'],
 };

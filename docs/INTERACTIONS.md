@@ -1,6 +1,6 @@
 # Interactions
 
-How the parts of tempora talk to each other when a reader does something, as of 0.5. The diagrams
+How the parts of tempora talk to each other when a reader does something, as of 0.6. The diagrams
 are Mermaid and render on GitHub. They describe the code as it is; when an interaction changes,
 change its diagram in the same commit.
 
@@ -454,7 +454,26 @@ flowchart TD
   M -- suspected --> P[Suspected]
 ```
 
-## 13. From dataset to pixels
+## 13. Reading through
+
+Next at the end of a scope carries on into the next one. Order: the case, each group and its assets, then assets in no group; earliest compromise first unless the reader chooses worst first.
+
+```mermaid
+flowchart TD
+  A[Next at the last step of a scope] --> B{Children with evidence or an unresolved status?}
+  B -- yes --> C[Open the first such child at its first step]
+  B -- no --> D{Siblings left?}
+  C --> E[Read its story]
+  E --> A
+  D -- yes --> F[Open the next sibling]
+  F --> E
+  D -- no --> G{At the case scope?}
+  G -- no --> H[Return to the parent, after the line that named this child]
+  H --> A
+  G -- yes --> I[End. Show what was skipped as a count, and progress]
+```
+
+## 14. From dataset to pixels
 
 Unchanged since 0.1 except for the stories and the fresh marks; kept here so the picture is whole.
 

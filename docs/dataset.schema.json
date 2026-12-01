@@ -535,7 +535,8 @@
                   "source",
                   "kind",
                   "group",
-                  "origin"
+                  "origin",
+                  "spread"
                 ]
               },
               "view": {

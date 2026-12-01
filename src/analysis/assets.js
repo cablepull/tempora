@@ -36,8 +36,12 @@ export function incidentWindow(tl) {
 export function assessAssets(tl) {
   const s = tl.store, win = incidentWindow(tl), out = new Map();
   // Which sources watch which entity: inferred from events, or declared with sources[].covers.
-  const watch = s.entities.items.map(() => new Set());
-  for (let i = 0; i < s.n; i++) watch[s.entity[i]].add(s.source[i]);
+  // A source that logged an entity once, months earlier, is not watching it now: it must have seen
+  // the entity inside the window, or both before and after it.
+  const watch = s.entities.items.map(() => new Set()), seen = new Map();
+  for (let i = 0; i < s.n; i++) { if (s.flags[i] & 2) continue; const k = s.entity[i] * 65536 + s.source[i]; let v = seen.get(k) || 0;
+    v |= s.tMax[i] < win.t0 ? 1 : s.tMin[i] > win.t1 ? 2 : 4; seen.set(k, v); }
+  for (const [k, v] of seen) if (v & 4 || (v & 3) === 3) watch[Math.floor(k / 65536)].add(k % 65536);
   s.sources.items.forEach((src, k) => { for (const id of src.covers || []) { const e = s.entities.idx(id); if (e >= 0) watch[e].add(k); } });
   s.entities.items.forEach((ent, e) => {
     const byEvent = new Map(), f = { direct: 0, correlated: 0, suspected: 0 }, ag = { direct: 0, correlated: 0, suspected: 0 };
@@ -98,4 +102,27 @@ export function scopeLenses(tl) {
   }
   return { assess, lenses, groups };
 }
-void sourceGroups;
+
+/** Is an asset worth stopping at when reading through? It has evidence, or it could not be assessed. */
+export const worthReading = (a) => a.claims > 0 || a.status === 'not-assessable';
+
+/**
+ * The reading order for a whole case (ADR 0003): the case's story, then each group and its
+ * assets, then assets in no group. `order` is 'earliest' (the path of the intrusion) or 'worst'
+ * (triage). Assets with nothing to say are skipped and counted.
+ * @returns {{items:{scope:object, story:string|null, step:number, label:string}[], skipped:number}}
+ */
+const when = (a) => a.since ?? Number.MAX_VALUE;        // never Infinity: Infinity minus Infinity is not a number, and breaks a sort
+export function readingList(tl, order = 'earliest') {
+  const sc = tl.scopes(), items = [], by = order === 'worst'
+    ? (a, b) => b.rank - a.rank || when(a) - when(b)
+    : (a, b) => when(a) - when(b) || b.rank - a.rank;
+  const steps = (scope, storyId, label) => { const st = storyId && tl.storyById(storyId); if (st && st.steps.length) st.steps.forEach((_, k) => items.push({ scope, story: storyId, step: k, label })); else items.push({ scope, story: storyId || null, step: -1, label }); };
+  steps({ kind: 'case' }, 'main', tl.store.meta.title || 'Case');
+  let skipped = 0;
+  const asset = (a) => { if (!worthReading(a)) { skipped++; return; } const id = 'asset:' + a.entity.id; steps({ kind: 'asset', id: a.entity.id }, sc.lenses.has(id) ? 'hyp:' + id : null, a.entity.name || a.entity.id); };
+  const groups = [...sc.lenses.values()].filter((l) => l.kind === 'group').map((l) => ({ l, since: l.since, rank: Math.max(...l.members.map((m) => m.rank)) })).sort(by);
+  for (const { l } of groups) { steps({ kind: 'group', id: l.key }, 'hyp:' + l.id, l.label); [...l.members].sort(by).forEach(asset); }
+  [...sc.assess.values()].filter((a) => a.entity.scope == null).sort(by).forEach(asset);
+  return { items, skipped };
+}

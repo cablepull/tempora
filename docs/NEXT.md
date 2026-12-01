@@ -10,6 +10,19 @@ feed) and multi-analyst notes (a page cannot save into its own file; editing off
 exporting a new copy). Version 0.3 pages load from the CDN and do not yet meet this rule. Prerequisites not yet built: a single-file build, the WASM engine embedded
 as text, and a compact compressed encoding for large datasets.
 
+## Done in 0.6: reading through
+
+Listed feature by feature in [../RELEASES.md](../RELEASES.md). Decision: adr/0003.
+
+### Known limits of 0.6
+
+- Progress is kept in the page only and is lost on reload.
+- Read-through and the asset lists have been tried on one case with 19 entities.
+- At the case scope, the written investigation does not itself name the groups; the scope page
+  lists them beside it.
+- The coverage table is a table. A drawn coverage map, sources against time per asset, is not built.
+- 3D shows no status marks and no reading aids beyond the shared panel.
+
 ## Done in 0.5: scopes and assets
 
 Listed feature by feature in [../RELEASES.md](../RELEASES.md). Decisions: adr/0002, adr/0003.
@@ -113,8 +126,8 @@ are drawn in `INTERACTIONS.md`.
 
 Decisions are in [adr/](adr/README.md). This is the order, which can change.
 
-- **0.6, reading through** (ADR 0003): coverage guarantees, read-through order, progress, lanes
-  ordered by "compromised since", the coverage map.
+All three planned releases (0.4, 0.5, 0.6) are out. Nothing further is decided; what follows is
+deferred or only an idea.
 
 ### Deferred, not decided
 
