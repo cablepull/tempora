@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.4.0",
+    "tag": "v0.4.0",
+    "commit": "5e856fd06b6e1c2bf4cc1c0e6948afea4050901f",
+    "date": "2026-12-01",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "Evidence graded by strength, independent sources and origin; a view that hides what a hypothesis does not address; CSV export of what you are looking at.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.3.0",
     "tag": "v0.3.0",
     "commit": "17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd",

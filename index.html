@@ -83,10 +83,10 @@
 
 <div class="wrap">
   <div class="instrument" id="instrument">
-    <iframe src="examples/view.html?v=0.3.0&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
+    <iframe src="examples/view.html?v=0.4.0&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
     <button class="guard" type="button" aria-label="Explore this case"><span>Explore this case</span></button>
   </div>
-  <p class="caption">A fictional cloud breach, running here from release 0.3.0 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
+  <p class="caption">A fictional cloud breach, running here from release 0.4.0 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
 </div>
 
 <div class="wrap">
@@ -145,6 +145,24 @@
 
     <div class="feature">
       <div>
+        <h3>Only what bears on the question</h3>
+        <p>Choose a hypothesis and everything it makes no claim about leaves the view: here, 17 events out of 119,616. Evidence gaps, contradictions and the evidence against it always stay, and the count of what is hidden is always on screen.</p>
+        <p>What you are looking at exports as one CSV file: events with their recorded, corrected and final times, gaps, links and claims.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=intrusion"><img src="site/img/quiet.png" width="1500" height="900" loading="lazy" alt="A timeline showing 17 of 119,616 events after a hypothesis was chosen. Rings of different weight mark direct, correlated and suspected support."></a></div>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <h3>How much each mark deserves</h3>
+        <p>A heavy ring is a record that shows the point directly, a thin ring is corroborated, a dotted ring is a suspicion. Beside it, the number of independent sources that agree. Data that someone else supplied carries a tab until it has been verified.</p>
+        <p>Each hypothesis says how much of it stands at each strength, and warns when its direct support rests on unverified supplied data.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=runway"><img src="site/img/standing.png" width="1500" height="900" loading="lazy" alt="Details of an event from a handwritten watch log, marked as supplied and not verified, with its origin and independent sources listed."></a></div>
+    </div>
+
+    <div class="feature">
+      <div>
         <h3>When evidence keeps arriving</h3>
         <p>A connected system can add evidence to an open case. You are told what is new, what is linked to the event you have selected, what bears on your hypothesis, and which conclusions changed. Evidence that moved leaves a dashed outline where it was.</p>
         <p>The view never moves on its own. Arrows at the edge say how much is new off screen.</p>
@@ -167,7 +185,7 @@
     <p style="margin-top:1.2rem">Most timelines will be written by a model working through case data. tempora is forgiving about how a dataset is written and strict about what it reports: one call validates the dataset, builds the page and lists every problem with the path to it.</p>
     <pre class="code" id="template"><code>&lt;div id="app" style="height:100vh"&gt;&lt;/div&gt;
 &lt;script type="module"&gt;
-<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd/';
+<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@5e856fd06b6e1c2bf4cc1c0e6948afea4050901f/';
 <span class="k">const</span> { mount } = <span class="k">await import</span>(BASE + 'src/index.js');
 <span class="k">const</span> dataset = { sources: [], entities: [], events: [] };   // your case
 <span class="k">await</span> mount('#app', dataset);
@@ -190,20 +208,21 @@
 
   <section id="next" aria-labelledby="next-h">
     <h2 id="next-h">What comes next</h2>
-    <p style="margin-top:1.2rem">Version 0.3 added the hypothesis lens, a walkthrough for every hypothesis, and live additions. These are planned for 0.4 and not built.</p>
+    <p style="margin-top:1.2rem">Version 0.4 added evidence strength, origin, the quiet view and CSV export. These are decided and not built; the decisions are in <a href="https://github.com/cablepull/tempora/tree/main/docs/adr">the decision records</a>.</p>
     <div class="three">
       <div>
-        <h3>Written cases for each hypothesis</h3>
-        <p>Today a hypothesis walkthrough is generated from its claims. Next, an analyst can write one, and it is checked for one-sidedness: a case that never mentions the evidence against it is flagged.</p>
+        <h3>Is this asset compromised?</h3>
+        <p>One question asked of every asset, answered from the evidence: confirmed, likely, suspected, cleared, disputed, no evidence, or not assessable where gaps mean nobody could have seen.</p>
       </div>
       <div>
-        <h3>Several analysts on one case</h3>
-        <p>“New since you last looked” is kept per browser tab today. It should belong to each reader and survive a reload.</p>
+        <h3>Case, group, asset</h3>
+        <p>The same page at every scope: the question and its answer, how firmly it stands, the story, what is inside, what is open. Drill down and come back to exactly where you were.</p>
       </div>
       <div>
-        <h3>One file, no network</h3>
-        <p>A single HTML file with the library, the engine and the case inside it, for evidence that cannot leave a closed network.</p>
+        <h3>Read all of it</h3>
+        <p>Every claim appears in its scope's story, and Next carries on into the assets that matter, so reading through covers everything relevant.</p>
       </div>
+    </div>
     </div>
     <p style="margin-top:1.4rem">What 0.3 does not do well yet is listed, with the rest of the plan, in <a href="https://github.com/cablepull/tempora/blob/main/docs/NEXT.md">the project notes</a>.</p>
   </section>
