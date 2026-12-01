@@ -40,6 +40,8 @@ Decisions: [adr/0001](adr/0001-evidence-standing-and-quiet-mode.md), [adr/0004](
 - **The DFIR skill is in the repository** under `skills/`.
 - **0.4.2:** floating panels have a ridged corner to drag for resizing, and the docked panel's
   edge shows a grip.
+- **0.4.3:** the corner nudges and glows twice when a panel pops out, so the movement shows it
+  can be dragged. With reduced motion set, it is outlined briefly and does not move.
 
 ### Known limits of 0.4
 

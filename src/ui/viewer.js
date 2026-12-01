@@ -40,6 +40,9 @@ const CSS = `
   background:linear-gradient(135deg,transparent 0 46%,#5c6a80 46% 52%,transparent 52% 60%,#5c6a80 60% 66%,transparent 66% 74%,#5c6a80 74% 80%,transparent 80%)}
 .tp-corner:hover,.tp-corner.drag{background:linear-gradient(135deg,transparent 0 46%,#6ef3ff 46% 52%,transparent 52% 60%,#6ef3ff 60% 66%,transparent 66% 74%,#6ef3ff 74% 80%,transparent 80%);box-shadow:inset -2px -2px 0 #6ef3ff55}
 .tp-side:not(.float) .tp-corner{display:none}
+@keyframes tp-corner-hint{0%{transform:translate(0,0) scale(1);filter:none}18%{transform:translate(-6px,-6px) scale(1.7);filter:brightness(2.2) drop-shadow(0 0 6px #6ef3ff)}36%{transform:translate(0,0) scale(1);filter:brightness(1.3)}54%{transform:translate(-4px,-4px) scale(1.45);filter:brightness(2) drop-shadow(0 0 5px #6ef3ff)}72%{transform:translate(0,0) scale(1);filter:brightness(1.2)}86%{transform:translate(-1px,-1px) scale(1.15)}100%{transform:translate(0,0) scale(1);filter:none}}
+.tp-corner.hint{animation:tp-corner-hint 1.5s ease-out 0.25s 1 both;transform-origin:100% 100%}
+@media(prefers-reduced-motion:reduce){.tp-corner.hint{animation:none;box-shadow:inset -3px -3px 0 #6ef3ff}}
 .tp-side.float{position:absolute;z-index:24;border:1px solid #2a3342;border-radius:10px;box-shadow:0 14px 40px #000a;overflow:hidden;min-width:300px;min-height:220px;max-width:96%;max-height:94%}
 .tp-side.float .tp-side-head{cursor:move}.tp-side.float .tp-side-grip{display:none}
 .tp-sec{padding:10px 12px;border-bottom:1px solid #1e2530}
@@ -118,9 +121,12 @@ export function mountViewer(el, tl, opts = {}) {
       target.style.width = Math.max(min[0], Math.min(b.width - target.offsetLeft - 4, d.w + ev.clientX - d.x)) + 'px';
       target.style.height = Math.max(min[1], Math.min(b.height - target.offsetTop - 4, d.h + ev.clientY - d.y)) + 'px'; });
     const end = () => { d = null; c.classList.remove('drag'); }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('animationend', () => c.classList.remove('hint'));
+    // Called when the panel pops out: the corner nudges outward twice, so the movement says it can be dragged. It moves inward, because the panel clips what leaves it.
+    c.hint = () => { c.classList.remove('hint'); void c.offsetWidth; c.classList.add('hint'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => c.classList.remove('hint'), 1800); };
     return c; };
   const side = h('aside', { class: 'tp-side' }, sideGrip, sideHead, sideBody);
-  side.append(corner(side));
+  const sideCorner = corner(side); side.append(sideCorner);
   function placeSide() {
     const f = sideState.floating; side.classList.toggle('float', f);
     sideBtn.textContent = f ? 'Dock' : 'Detach'; sideBtn.title = f ? 'Put the panel back beside the timeline' : 'Float the panel over the timeline, to move and resize it';
@@ -129,7 +135,7 @@ export function mountViewer(el, tl, opts = {}) {
       Object.assign(side.style, { left: sideState.x + 'px', top: sideState.y + 'px', width: Math.min(sideState.fw, b.width - 8) + 'px', height: Math.min(sideState.fh, b.height - 8) + 'px' }); }
     else Object.assign(side.style, { left: '', top: '', height: '', width: sideState.w + 'px' });
   }
-  function detachSide() { if (sideState.floating) return; sideState.floating = true; root.append(side); placeSide(); }
+  function detachSide() { if (sideState.floating) return; sideState.floating = true; root.append(side); placeSide(); sideCorner.hint(); }
   function dockSide() { if (!sideState.floating) return; sideState.fw = side.offsetWidth; sideState.fh = side.offsetHeight; sideState.floating = false; mainEl.append(side); placeSide(); }
   { let d = null;
     sideHead.addEventListener('pointerdown', (ev) => { if (!sideState.floating || ev.target.closest('button')) return; d = { x: ev.clientX - side.offsetLeft, y: ev.clientY - side.offsetTop }; sideHead.setPointerCapture(ev.pointerId); });
@@ -377,7 +383,7 @@ export function mountViewer(el, tl, opts = {}) {
     if (pop) return renderPop();
     const head = h('div', { class: 'tp-pop-head' }), body = h('div', { class: 'tp-pop-body' });
     pop = h('div', { class: 'tp-pop', style: `left:${popState.x}px;top:${popState.y}px;width:${popState.w}px;height:${popState.h}px` }, head, body);
-    pop.head = head; pop.body = body; pop.append(corner(pop, [320, 200])); root.append(pop);
+    pop.head = head; pop.body = body; const pc = corner(pop, [320, 200]); pop.append(pc); root.append(pop); pc.hint();
     let d = null;
     head.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button,label,input')) return; d = { x: ev.clientX - pop.offsetLeft, y: ev.clientY - pop.offsetTop }; head.setPointerCapture(ev.pointerId); });
     head.addEventListener('pointermove', (ev) => { if (!d) return; const b = root.getBoundingClientRect();
