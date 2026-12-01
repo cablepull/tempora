@@ -102,12 +102,24 @@ without taking the analyst's word for it.
 - Authored hypothesis walkthroughs, several analysts on one case, incremental `append` and the
   offline build each move back one release.
 
+## Amendments
+
+**2026-12-01, decided by Mehmet Yilmaz**
+
+- **Corroboration never changes how a tier is drawn.** A correlated claim with many independent
+  sources keeps the correlated ring; the count is shown beside it. This closes the first open
+  question and confirms decision 3.
+- **A claim with no weight scores 0.** It is a fact attached to a hypothesis that supports
+  nothing: it has no tier, adds nothing to the score, and is removed in quiet mode at the
+  `remove` level. This replaces the 0.3 behaviour, where a missing weight scored as 1, and it
+  qualifies decision 8: a 0.3 dataset whose claims omit weights will rank differently in 0.4.
+  `validate` reports each such claim as a note. None of the five example datasets is affected;
+  every claim in them has a weight.
+
 ## Still open
 
-- Whether heavy corroboration should thicken a correlated ring while staying distinct from direct.
 - The default quiet level under a hypothesis lens: off or dim.
-- Whether `reported` is worth separating from `supplied`.
-- Whether a claim with no weight should count in the score (as 1, as today) or be left out.
+- Whether `reported` is worth separating from `supplied`, and how the supplier is identified.
 
-Each of these is decided before the part of 0.4 it affects is built, and recorded here as an
+Each of these is decided before the part of 0.4 it affects is built, and recorded above as an
 amendment with its date.
