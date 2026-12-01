@@ -39,7 +39,10 @@ const CSS = `
 .tp-help{position:absolute;right:8px;bottom:6px;color:#7c8798;pointer-events:none;background:#0e1116cc;padding:2px 7px;border-radius:4px}
 .tp-side{width:360px;flex:none;display:flex;flex-direction:column;position:relative;background:#12161d;border-left:1px solid #1e2530;min-height:0}
 .tp-side-head{display:flex;gap:6px;align-items:center;padding:5px 8px 5px 12px;background:#161b24;border-bottom:1px solid #1e2530;color:#9aa6b8;flex:none;user-select:none}
-.tp-side-head b{color:#e6edf3;font-weight:600;margin-right:auto}.tp-side-head button{padding:2px 8px}
+.tp-side-head b{color:#e6edf3;font-weight:600;margin-right:auto}
+.tp-side-nav{display:flex;align-items:center;gap:4px}.tp-side-nav span{min-width:46px;text-align:center;color:#9aa6b8;font-variant-numeric:tabular-nums}
+.tp-side-head button.ic{width:28px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center}.tp-side-head button.ic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tp-side-head button.ic:disabled{opacity:.35;cursor:default}.tp-side-head button{padding:2px 8px}
 .tp-side-body{flex:1;overflow:auto;min-height:0}
 .tp-side-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
 .tp-side-grip::after{content:'';position:absolute;left:3px;top:calc(50% - 18px);width:2px;height:36px;border-radius:2px;background:#5c6a80}.tp-side-grip:hover::after{background:#6ef3ff}
@@ -120,7 +123,20 @@ export function mountViewer(el, tl, opts = {}) {
   const sideState = { floating: false, w: 360, x: null, y: 70, fw: 560, fh: 620, font: 12 };
   const sideBtn = h('button', { onclick: () => (sideState.floating ? dockSide() : detachSide()) });
   const fontBtn = (d, t, title) => h('button', { title, onclick: () => { sideState.font = Math.max(11, Math.min(20, sideState.font + d)); side.style.fontSize = sideState.font + 'px'; } }, t);
-  const sideHead = h('div', { class: 'tp-side-head' }, h('b', {}, 'Case panel'), fontBtn(-1, 'A−', 'Smaller text'), fontBtn(1, 'A+', 'Larger text'), sideBtn);
+  // Back and forward through the narrative, always in reach however far the panel is scrolled.
+  const icon = (d) => { const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path'); svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', d); svg.append(path); return svg; };
+  const navPrev = h('button', { class: 'ic', 'aria-label': 'Previous step', onclick: () => prev() }, icon('M10 3 5 8l5 5')), navNext = h('button', { class: 'ic', 'aria-label': 'Next step', onclick: () => next() }, icon('M6 3l5 5-5 5'));
+  const navAt = h('span', {}), sideNav = h('div', { class: 'tp-side-nav' }, navPrev, navAt, navNext);
+  function syncNav() {
+    const steps = tl.steps(), k = tl.view.step, on = steps.length > 0 || reads();
+    sideNav.style.display = on ? '' : 'none'; if (!on) return;
+    const rd = reads() ? tl.reading() : null, at = rd ? tl.readIndex() : -1, more = rd && at + 1 < rd.items.length, less = rd && at > 0;
+    navAt.textContent = k < 0 ? (steps.length ? `– / ${steps.length}` : '') : `${k + 1} / ${steps.length}`;
+    navPrev.disabled = !(k > 0 || less); navNext.disabled = !(k + 1 < steps.length || more);
+    const nx = k + 1 < steps.length ? steps[k + 1].title : more ? rd.items[at + 1].label : '', pv = k > 0 ? steps[k - 1].title : less ? rd.items[at - 1].label : '';
+    navNext.title = k < 0 && steps.length ? 'Start the walkthrough' : nx ? 'Next: ' + nx : 'End of the case'; navPrev.title = pv ? 'Previous: ' + pv : 'At the beginning';
+  }
+  const sideHead = h('div', { class: 'tp-side-head' }, h('b', {}, 'Case panel'), sideNav, fontBtn(-1, 'A−', 'Smaller text'), fontBtn(1, 'A+', 'Larger text'), sideBtn);
   // A ridged corner you can see and grab: drag it to resize a floating panel.
   const corner = (target, min = [300, 220]) => { const c = h('div', { class: 'tp-corner', title: 'Drag to resize' }); let d = null;
     c.addEventListener('pointerdown', (ev) => { d = { x: ev.clientX, y: ev.clientY, w: target.offsetWidth, h: target.offsetHeight }; c.classList.add('drag'); c.setPointerCapture(ev.pointerId); ev.preventDefault(); ev.stopPropagation(); });
@@ -628,12 +644,12 @@ export function mountViewer(el, tl, opts = {}) {
   const off = tl.on((what) => {
     if (what === 'data') { s = tl.store; lint = lintNarrative(tl); }
     if (what === 'data' || what === 'scope' || what === 'hypothesis') hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t)));
-    if (what !== 'view') { renderSide(); renderPop(); renderNote(); syncMenu(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
+    if (what !== 'view') { renderSide(); renderPop(); renderNote(); syncMenu(); syncNav(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
     if (what === 'engine') engSel.value = tl.engine.name;
   });
   const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'q' || ev.key === 'Q') tl.setQuiet({ hide: !tl.view.quiet.hide }); else if (ev.key === 'ArrowRight') next(); else if (ev.key === 'ArrowLeft') prev(); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
-  setMode(opts.mode === '3d' ? '3d' : '2d'); placeSide(); renderSide(); renderNote(); syncMenu();
+  setMode(opts.mode === '3d' ? '3d' : '2d'); placeSide(); renderSide(); renderNote(); syncMenu(); syncNav();
 
   return {
     setMode, go, next, prev, setStory: switchStory, openScope, backScope, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
