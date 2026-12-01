@@ -27,6 +27,8 @@ src/
 wasm/src/lib.rs    Rust kernels, no dependencies, stateless over caller-owned memory
 ```
 
+Decisions that shape the library are recorded in [adr/](adr/README.md).
+
 What happens when a reader acts (selection, steps, hypothesis lens, walkthrough switching, live
 additions) is drawn in [INTERACTIONS.md](INTERACTIONS.md).
 

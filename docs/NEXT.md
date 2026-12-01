@@ -50,6 +50,17 @@ are drawn in `INTERACTIONS.md`.
 
 ## For 0.4
 
+Decided on 2026-12-01 and recorded in [adr/0001-evidence-standing-and-quiet-mode.md](adr/0001-evidence-standing-and-quiet-mode.md),
+with diagrams in [adr/0001-uml.md](adr/0001-uml.md). Not built yet.
+
+- **Tier** from the claim's weight on a fixed 1 to 3 scale (suspected, correlated, direct), by thresholds.
+- **Corroboration**, computed: independent sources behind each event, and counts by tier per hypothesis.
+- **Origin** of data: collected, supplied, reported, derived; with who supplied it and whether it was verified.
+- **Quiet mode:** off, dim, remove; gaps, contradictions and evidence against are never quieted.
+- **Two computed marks:** evidence that does not distinguish between hypotheses, and linchpins.
+
+Moved back one release by that decision:
+
 - Authored hypothesis walkthroughs, checked for one-sidedness (a case for H2 that never mentions
   evidence contradicting H2 is flagged).
 - Several analysts on one case; "since you last looked" per reader and kept across reloads.

@@ -105,7 +105,7 @@ tl.setStory('hyp:H2');         // the generated walkthrough for H2, landing on s
 relevance(tl, tl.cited(), 'H2');   // { support, contradict, silent, state }
 ```
 
-How the parts interact is drawn in [docs/INTERACTIONS.md](docs/INTERACTIONS.md).
+How the parts interact is drawn in [docs/INTERACTIONS.md](docs/INTERACTIONS.md). Design decisions are recorded in [docs/adr/](docs/adr/README.md).
 
 ### From a CDN
 
