@@ -45,6 +45,8 @@ data is missing, and a complete example. [llms.txt](llms.txt) indexes it, and
 is forgiving on input (ISO or numeric times, unknown display values ignored) and strict in its
 report: one `mount` call lists every problem with the path to it.
 
+A ready-made skill for incident response work is in [skills/tempora-dfir-timeline](skills/tempora-dfir-timeline/SKILL.md).
+
 ## Run the examples
 
 ```
@@ -60,7 +62,7 @@ Four fictional scenarios are generated in the browser from seeded generators:
 |---|---:|---|---|
 | Enterprise intrusion (Halcyon Freight) | 120 k | 18 days | 21 sources, a firewall stamped 7 h off, a cleared log, a timestomped file, an undeclared log gap, the first hypothesis being wrong |
 | Supply chain (libquill 4.2.0) | 82 k | 5 months | forged commit date, day-granularity evidence, poisoned CI cache, two wrong hypotheses with real support |
-| Evidence gaps (Orrery Labs cloud breach) | 58 k | 9 days | 14 holes across 19 sources: destroyed, lost to operations, never collected, and two undeclared silences; what bridges each one |
+| Evidence gaps (Orrery Labs cloud breach) | 58 k | 9 days | 14 holes across 23 sources, four competing explanations, a linchpin, supplied and relayed data: destroyed, lost to operations, never collected, and two undeclared silences; what bridges each one |
 | Aviation (Port Ansel runway incursion) | 51 k | 4 days down to 0.1 s | recorders with no shared clock, 8 Hz telemetry beside witness memory, three hypotheses that are all partly right |
 
 Each has a guided walkthrough (arrow keys), and each step tells you what to toggle. Try "Correct

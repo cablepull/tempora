@@ -13,7 +13,7 @@ const S = 1e6, M = 6e7, H = 3.6e9;
 
 export function build(seed = 31, scale = 1) {
   const b = new Builder({ id: 'gaps', year: 2026, defaultPivot: 'source', title: 'Orrery Labs: reading the holes',
-    blurb: 'Fictional cloud breach where the evidence gaps are the story: 14 holes across 19 sources. Red was destroyed, blue-grey was lost or never collected, amber is a silence nobody declared.' }, seed);
+    blurb: 'Fictional cloud breach where the evidence gaps are the story: 14 holes across 23 sources, four competing explanations, and evidence graded by strength, sources and origin. Red was destroyed, blue-grey was lost or never collected, amber is a silence nobody declared.' }, seed);
 
   b.src('idp', 'Identity provider log', '1 identity', { artifact: 'IdP system log export' })
     .src('laptop', 'Laptop EDR (LT-NAIR)', '2 endpoint', { artifact: 'EDR export, device LT-NAIR' })
@@ -32,11 +32,17 @@ export function build(seed = 31, scale = 1) {
     .src('node', 'Node-b system logs', '7 cluster and data', { artifact: 'node-b journal' })
     .src('db', 'Database audit log', '7 cluster and data', { artifact: 'db-prod audit log' })
     .src('bucket', 'Export bucket access log', '7 cluster and data', { g: S, artifact: 'server access logs, exports bucket' })
-    .src('chat', 'On-call chat', '8 people', { g: S, artifact: 'chat export' })
+    .src('siem', 'SIEM copy of the flow logs', '6 network', { g: 60 * S, artifact: 'SIEM index vpc-flow', feeds: 'flow', origin: 'SIEM, relaying the flow logs', note: 'The same records as the flow log bucket, forwarded. Not a second witness.' })
+    .src('mailadmin', 'Mail trace from the client', '8 people', { g: S, artifact: 'message trace emailed by the client mail administrator on 18 June', origin: 'Message trace emailed by client IT', supplied: true })
+    .src('provider', 'Cloud provider support response', '5 cloud', { g: S, artifact: 'support case 4417, response of 19 June', origin: 'Cloud provider incident support', supplied: true,
+      verified: { by: 'IR', how: 'The snapshot id and creation time in the response match the resource inventory taken on 17 June.' } })
+    .src('interview', 'Interview with the engineer', '8 people', { u: 30 * M, artifact: 'interview notes, 16 June', origin: 'The engineer\'s own account', supplied: true })
+    .src('chat', 'On-call chat', '8 people', { g: S, artifact: 'chat export', origin: 'Chat export from the platform team', supplied: true,
+      verified: { by: 'IR', how: 'Message times match the pager and ticket systems.' } })
     .src('analyst', 'Analyst reasoning', '9 inference', { artifact: 'none (inferred)' });
 
   for (const id of ['p.nair (engineer)', 'role/ci-deploy', 'role/break-glass']) b.ent(id, 'identity', '1 identity');
-  for (const id of ['LT-NAIR', 'bastion-1', 'ci-runner-3', 'node-b']) b.ent(id, 'host', '2 hosts');
+  for (const id of ['LT-NAIR', 'bastion-1', 'bastion-2 (standby)', 'ci-runner-3', 'node-b']) b.ent(id, 'host', '2 hosts');
   for (const id of ['Identity provider', 'Code forge', 'Cloud control plane', 'Cluster API', 'db-prod', 'exports bucket', 'snapshot snap-0a71']) b.ent(id, 'service', '3 services and data');
   for (const id of ['VPC egress', '203.0.113.9 (unknown host)']) b.ent(id, 'network', '4 network');
   b.ent('On-call', 'people', '5 people');
@@ -131,6 +137,12 @@ export function build(seed = 31, scale = 1) {
     .key('g2', '06-16 08:15:30', 'On-call', 'chat', 'chat', 'On-call: "billing anomaly alert for data transfer on the 14th, looking"', { sev: 3 })
     .key('g3', '06-16 09:30:00', 'bastion-1', 'chat', 'chat', 'bastion-1 isolated from the network', { sev: 3 })
     .key('g4', '06-16 10:00:00', 'bastion-1', 'edr', 'sensor.install', 'EDR sensor reinstalled by responders', { sev: 2, key: true })
+    // Evidence that came from other people, a relay, and an asset that was checked and found clean.
+    .key('a0', '06-09 11:20:14', 'p.nair (engineer)', 'mailadmin', 'mail.deliver', 'Message to p.nair: "Action required: re-authenticate to the identity provider", link to idp-login.example-sso.net', { sev: 4 })
+    .key('e1s', '06-14 02:44', 'VPC egress', 'siem', 'alert', 'SIEM rule "large outbound transfer": db-prod subnet > 203.0.113.9:443 (built from the flow logs)', { sev: 3, until: '06-14 05:31' })
+    .key('e8', '06-14 03:02:09', 'snapshot snap-0a71', 'provider', 'api', 'Provider record: CreateSnapshot then ModifySnapshotAttribute by the break-glass session, 03:02:09 and 03:02:11', { sev: 5 })
+    .key('i1', '06-13 19:00', 'p.nair (engineer)', 'interview', 'statement', 'Engineer: "I was at a family dinner from about seven on Saturday and did not open the laptop until Monday"', { sev: 2, key: true, until: '06-15 07:30' })
+    .key('z1', '06-16 14:20:00', 'bastion-2 (standby)', 'edr', 'sweep', 'Full sweep of bastion-2 and comparison with its build image: no deviation, no logons since May', { sev: 2, key: true })
     .series('203.0.113.9 (unknown host)', 'pcap', 'beacon', '06-15 12:04', '06-16 09:30', 10 * M, () => 'bastion-1 > 203.0.113.9:443, 412 bytes (regular 10-minute interval)', { jitter: 20 * S });
 
   b.cause('a1', 'a2').cause('a2', 'a3', 'stolen session cookie').cause('a2', 'a4', 'stolen forge credentials').cause('a4', 'a5')
@@ -143,6 +155,7 @@ export function build(seed = 31, scale = 1) {
     .cause('b8', 'd9', 'app_admin can change parameters').cause('d9', 'e1', 'unaudited bulk read').corr('e1', 'e2', 'same bytes')
     .before('d8', 'e4', 'inside the StopLogging window').before('e4', 'e5', 'inside the StopLogging window').before('e4', 'e3', 'the call precedes the attribute it sets', { max: 5 * S })
     .cause('d8', 'e5', 'same session').cause('b5', 'f1', 'ci-deploy credentials').cause('f1', 'f2').before('f1', 'f4').before('f4', 'f2')
+    .corr('a3', 'a4', 'same new network, two services').corr('e1', 'e1s', 'the alert is built from these records').corr('e3', 'e8', 'the same snapshot').corr('d5', 'd6', 'same root session').corr('g1', 'i1', 'her account and the laptop agree')
     .corr('f2', 'f3', 'three minutes apart').cause('e2', 'g2', 'billing alert').cause('g2', 'g3').cause('g3', 'g4');
 
   // What each hollow event rests on, what would firm it up, and the phases of the case.
@@ -181,6 +194,41 @@ export function build(seed = 31, scale = 1) {
     .claim('H3', 'c3', '-', 2, 'an environment dump uploaded to an unknown host');
 
   // ---- narrative -------------------------------------------------------------------------------
+  // A fourth explanation that differs from H1 only in how the session was taken. It reads every
+  // other piece of evidence the same way, so most of the case does not tell the two apart, and
+  // the choice between them rests on one event.
+  const h1 = b.hypotheses.find((h) => h.id === 'H1');
+  b.hyp('H4', 'Outside intruder, session phished', 'The same intruder and the same actions as H1, but the session was taken by a phishing page, not by malware on the laptop.',
+    h1.claims.filter((c) => c.event !== 'a2').map((c) => [c.event, '+', c.weight, 'reads this as H1 does: it does not depend on how the session was taken']));
+  b.claim('H4', 'a0', '+', 2, 'a re-authentication lure five hours before the session was reused')
+    .claim('H4', 'a2', '-', 2, 'the binary read the cookie store, which needs no phishing page')
+    .claim('H1', 'e8', '+', 3, 'the provider recorded the break-glass session sharing the snapshot')
+    .claim('H4', 'e8', '+', 3, 'reads this as H1 does')
+    .claim('H3', 'e8', '-', 3, 'a snapshot shared outside the organisation is not noise')
+    .claim('H2', 'i1', '-', 1, 'her own account of the weekend; nobody has checked it')
+    .claim('H3', 'g2', '+', undefined, 'billing alerts do happen for ordinary reasons');
+
+  // Is each asset compromised? (ADR 0002: decided, read by the library from 0.5.)
+  b.meta.incidentWindow = [b.t('06-09 16:42'), b.t('06-16 09:30')];
+  b.scope('Engineer', ['p.nair (engineer)', 'LT-NAIR', 'Identity provider'])
+    .scope('Access path', ['bastion-1', 'bastion-2 (standby)', 'role/ci-deploy', 'role/break-glass'])
+    .scope('Code and build', ['Code forge', 'ci-runner-3'])
+    .scope('Cluster', ['Cluster API', 'node-b'])
+    .scope('Data', ['db-prod', 'exports bucket', 'snapshot snap-0a71']);
+  b.asset('LT-NAIR', 'a1', '+', 3, 'an unsigned binary ran from a package install').asset('LT-NAIR', 'a2', '+', 3, 'it read the cookie store and forge credentials').asset('LT-NAIR', 'g1', '+', 2, 'it restarts from a login item')
+    .asset('p.nair (engineer)', 'a3', '+', 3, 'her session used from a network she has never used').asset('p.nair (engineer)', 'a4', '+', 2, 'a token created in her name from that network')
+    .asset('Code forge', 'a4', '+', 2, 'token created with stolen credentials').asset('Code forge', 'c1', '+', 3, 'pipeline definition changed with that token')
+    .asset('bastion-1', 'b2', '+', 2, 'a shell for her uid from the new address').asset('bastion-1', 'd5', '+', 3, 'sensor removed by root').asset('bastion-1', 'd6', '+', 3, 'auth.log emptied')
+    .asset('role/ci-deploy', 'b5', '+', 3, 'assumed from the bastion under an invented session name').asset('role/ci-deploy', 'f1', '+', 2, 'used to create a privileged pod')
+    .asset('role/break-glass', 'd7', '+', 3, 'assumed from the bastion at 02:16').asset('role/break-glass', 'd8', '+', 3, 'used to stop the trail')
+    .asset('ci-runner-3', 'c3', '+', 3, 'ran the added step and uploaded its environment').asset('ci-runner-3', 'c2', '+', 1, 'earlier runs are assumed, not seen')
+    .asset('db-prod', 'b8', '+', 3, 'admin account used from the bastion').asset('db-prod', 'b9', '+', 3, '4.1 million customer rows read').asset('db-prod', 'd9', '+', 3, 'auditing switched off')
+    .asset('snapshot snap-0a71', 'e3', '+', 3, 'shared outside the organisation').asset('snapshot snap-0a71', 'e8', '+', 3, 'the provider recorded who shared it')
+    .asset('Cluster API', 'f1', '+', 2, 'a privileged pod was created through it').asset('Cluster API', 'b7', '+', 2, 'secrets were probably listed; the record is lost')
+    .asset('node-b', 'f4', '+', 2, 'six and a half hours of privileged access; what was done is unknown').asset('node-b', 'f3', '-', 1, 'the replacement had an ordinary reason')
+    .asset('exports bucket', 'e7', '+', 1, 'its access log went silent for the dark hours')
+    .asset('bastion-2 (standby)', 'z1', '-', 3, 'swept and compared with its build image');
+
   const P = { pivot: 'source' };
   b.step('1. Nine days, fourteen holes', 'One lane per evidence source. Every hatched band is a stretch where that source has nothing. Red was destroyed or switched off, blue-grey was lost to ordinary operations or never collected, amber is a silence nobody declared. The list on the right is clickable.',
     ['06-08 00:00', '06-17 12:00'], ['a3', 'b8', 'd8', 'e1', 'f1', 'g2'], { ...P, hyp: null })
@@ -204,6 +252,9 @@ export function build(seed = 31, scale = 1) {
       ['06-14 18:00', '06-15 05:00'], ['f1', 'f4', 'f2', 'f3'], { ...P, hyp: 'H1' })
     .step('11. What can and cannot be said', 'Proven: session theft, database read, 38 GB out, a snapshot shared outside. Bounded but unseen: six hollow events. Unknown: the pod\'s actions on node-b and who silenced the bucket log. Switch hypotheses, change the lanes, or click a gap in the list.',
       ['06-08 00:00', '06-17 12:00'], ['a2', 'b9', 'c2', 'e1', 'e3', 'e4', 'f4'], { ...P, hyp: 'H1' });
+
+  b.step('12. Malware or a phishing page?', 'Two explanations agree on everything the intruder did and differ only on how the session was taken. Read through H4, the view keeps what bears on it: most of that evidence does not tell H4 from H1. The lure in the mail trace came from the client and nobody has verified it. The binary reading the cookie store is the one record that separates them, and the lead depends on it.',
+    ['06-09 09:00', '06-10 05:00'], ['a0', 'a1', 'a2', 'a3', 'a4'], { ...P, hyp: 'H4', challenge: true, quiet: 'remove' });
 
   return b.build();
 }

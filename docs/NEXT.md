@@ -27,10 +27,22 @@ Decisions: [adr/0001](adr/0001-evidence-standing-and-quiet-mode.md), [adr/0004](
 - **CSV export** of the view, from the menu, from code, and from the command line without a browser.
 - **A claim with no weight scores 0.** Sticky choices: what the reader sets by hand stays set.
 
+### Added in 0.4.1
+
+- **The information panel detaches.** Docked, its left edge drags to make it wider. Detached, it
+  floats over the timeline, moves by its header, resizes from its corner and has text size
+  controls; double-click the header or press Dock to put it back. It is never modal.
+- **The gaps example uses everything in 0.4:** a relayed source, client-supplied and
+  provider-supplied data (one verified, two not), a fourth hypothesis that differs from the
+  leader on one event, which makes that event a linchpin, evidence that does not distinguish, a
+  claim with no weight, and a step that asks for the hidden view. It also carries the data 0.5
+  will read: asset claims, scopes, the incident window, and an asset that was checked and cleared.
+- **The DFIR skill is in the repository** under `skills/`.
+
 ### Known limits of 0.4
 
-- The example cases all have a clear leading hypothesis, so none of them shows a linchpin. The
-  feature is tested on a constructed case only.
+- Three of the four large example cases have a clear leading hypothesis and show no linchpin.
+  The gaps case has one since 0.4.1.
 - Claim weights in the examples were not re-graded one by one against the three tests.
 - Gap detection still runs on all events, so a detected silence is not affected by hiding. Good.
   But a declared gap on a folded lane is not drawn, since the lane is not.

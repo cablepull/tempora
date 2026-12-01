@@ -128,11 +128,16 @@ export class Builder {
     this.hypotheses.push({ id, name, summary, claims: claims.map(([event, s, weight, note]) => ({ event, stance: s === '-' ? 'contradict' : 'support', weight, note })) });
     return this;
   }
+  /** A claim about whether an entity is compromised (ADR 0002). Written on the entity, same shape as a hypothesis claim. */
+  asset(entity, event, sign, weight, note) { this.#ev(event); const e = this.entities.find((x) => x.id === entity); if (!e) throw new Error(`unknown entity ${entity}`);
+    (e.claims ||= []).push({ event, stance: sign === '-' ? 'contradict' : 'support', weight, note }); return this; }
+  /** Put entities in a named scope (segment, team, system set). Separate from `group`, which orders lanes. */
+  scope(name, ids) { for (const id of ids) { const e = this.entities.find((x) => x.id === id); if (!e) throw new Error(`unknown entity ${id}`); e.scope = name; } return this; }
   /** Add one claim to an existing hypothesis. sign: '+' supports, '-' contradicts. */
   claim(hyp, event, sign, weight, note) { this.#ev(event); const h = this.hypotheses.find((x) => x.id === hyp); if (!h) throw new Error(`unknown hypothesis ${hyp}`); h.claims.push({ event, stance: sign === '-' ? 'contradict' : 'support', weight, note }); return this; }
   step(title, text, window, cites, o = {}) {
     this.steps.push({ title, text, window: [this.t(window[0]), this.t(window[1])], cites, hypothesis: o.hyp === undefined ? undefined : o.hyp,
-      asOf: o.asOf ? this.t(o.asOf) : null, view: o.view || '2d', challenge: !!o.challenge, pivot: o.pivot });
+      asOf: o.asOf ? this.t(o.asOf) : null, view: o.view || '2d', challenge: !!o.challenge, pivot: o.pivot, ...(o.quiet ? { quiet: o.quiet } : {}) });
     return this;
   }
 

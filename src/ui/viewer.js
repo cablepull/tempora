@@ -30,7 +30,13 @@ const CSS = `
 .tp-tip{position:absolute;pointer-events:none;background:#151a22;border:1px solid #2a3342;border-radius:6px;padding:6px 8px;max-width:340px;box-shadow:0 4px 16px #0008;display:none;z-index:5}
 .tp-tip b{color:#fff}.tp-tip .d{color:#9aa6b8}
 .tp-help{position:absolute;right:8px;bottom:6px;color:#7c8798;pointer-events:none;background:#0e1116cc;padding:2px 7px;border-radius:4px}
-.tp-side{width:360px;flex:none;overflow:auto;background:#12161d;border-left:1px solid #1e2530}
+.tp-side{width:360px;flex:none;display:flex;flex-direction:column;position:relative;background:#12161d;border-left:1px solid #1e2530;min-height:0}
+.tp-side-head{display:flex;gap:6px;align-items:center;padding:5px 8px 5px 12px;background:#161b24;border-bottom:1px solid #1e2530;color:#9aa6b8;flex:none;user-select:none}
+.tp-side-head b{color:#e6edf3;font-weight:600;margin-right:auto}.tp-side-head button{padding:2px 8px}
+.tp-side-body{flex:1;overflow:auto;min-height:0}
+.tp-side-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
+.tp-side.float{position:absolute;z-index:24;border:1px solid #2a3342;border-radius:10px;box-shadow:0 14px 40px #000a;resize:both;overflow:hidden;min-width:300px;min-height:220px;max-width:96%;max-height:94%}
+.tp-side.float .tp-side-head{cursor:move}.tp-side.float .tp-side-grip{display:none}
 .tp-sec{padding:10px 12px;border-bottom:1px solid #1e2530}
 .tp-sec h3,.tp-pop h3{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7c8798;font-weight:600}
 .tp-pop h3{margin-top:14px}
@@ -68,7 +74,7 @@ const CSS = `
 .tp-strip i{width:14px;height:14px;border-radius:3px;border:1px solid #3a4658;cursor:pointer;box-sizing:border-box}
 .tp-strip i.cur{outline:2px solid #fff;outline-offset:1px}
 .tp-mx{border-collapse:collapse;margin-top:6px;width:100%}.tp-mx td,.tp-mx th{padding:2px 5px;border-bottom:1px solid #1e2530;text-align:center;font-weight:400}.tp-mx td:first-child,.tp-mx th:first-child{text-align:left}
-@media(max-width:900px){.tp-main{flex-direction:column}.tp-side{width:auto;max-height:45%;border-left:0;border-top:1px solid #1e2530}}
+@media(max-width:900px){.tp-main{flex-direction:column}.tp-side:not(.float){width:auto !important;max-height:45%;border-left:0;border-top:1px solid #1e2530}.tp-side-grip{display:none}}
 `;
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -92,7 +98,36 @@ export function mountViewer(el, tl, opts = {}) {
 
   const c2 = h('canvas'), c3 = h('canvas'), ov = h('canvas', { style: 'pointer-events:none' }), tip = h('div', { class: 'tp-tip' }), help = h('div', { class: 'tp-help' });
   const stage = h('div', { class: 'tp-stage' }, c2, c3, ov, tip, help);
-  const side = h('aside', { class: 'tp-side' });
+  // The information panel. Docked beside the timeline it can be made wider; detached it floats
+  // over the timeline, moves by its header and resizes from its corner, so long text can be read
+  // at whatever size suits. It is never modal: every control on the page keeps working.
+  const sideBody = h('div', { class: 'tp-side-body' }), sideGrip = h('div', { class: 'tp-side-grip', title: 'Drag to resize the panel' });
+  const sideState = { floating: false, w: 360, x: null, y: 70, fw: 560, fh: 620, font: 12 };
+  const sideBtn = h('button', { onclick: () => (sideState.floating ? dockSide() : detachSide()) });
+  const fontBtn = (d, t, title) => h('button', { title, onclick: () => { sideState.font = Math.max(11, Math.min(20, sideState.font + d)); side.style.fontSize = sideState.font + 'px'; } }, t);
+  const sideHead = h('div', { class: 'tp-side-head' }, h('b', {}, 'Case panel'), fontBtn(-1, 'A−', 'Smaller text'), fontBtn(1, 'A+', 'Larger text'), sideBtn);
+  const side = h('aside', { class: 'tp-side' }, sideGrip, sideHead, sideBody);
+  function placeSide() {
+    const f = sideState.floating; side.classList.toggle('float', f);
+    sideBtn.textContent = f ? 'Dock' : 'Detach'; sideBtn.title = f ? 'Put the panel back beside the timeline' : 'Float the panel over the timeline, to move and resize it';
+    if (f) { const b = root.getBoundingClientRect(); if (sideState.x == null) sideState.x = Math.max(8, b.width - sideState.fw - 24);
+      sideState.x = Math.max(0, Math.min(b.width - 120, sideState.x)); sideState.y = Math.max(0, Math.min(b.height - 60, sideState.y));
+      Object.assign(side.style, { left: sideState.x + 'px', top: sideState.y + 'px', width: Math.min(sideState.fw, b.width - 8) + 'px', height: Math.min(sideState.fh, b.height - 8) + 'px' }); }
+    else Object.assign(side.style, { left: '', top: '', height: '', width: sideState.w + 'px' });
+  }
+  function detachSide() { if (sideState.floating) return; sideState.floating = true; root.append(side); placeSide(); }
+  function dockSide() { if (!sideState.floating) return; sideState.fw = side.offsetWidth; sideState.fh = side.offsetHeight; sideState.floating = false; mainEl.append(side); placeSide(); }
+  { let d = null;
+    sideHead.addEventListener('pointerdown', (ev) => { if (!sideState.floating || ev.target.closest('button')) return; d = { x: ev.clientX - side.offsetLeft, y: ev.clientY - side.offsetTop }; sideHead.setPointerCapture(ev.pointerId); });
+    sideHead.addEventListener('pointermove', (ev) => { if (!d) return; const b = root.getBoundingClientRect();
+      sideState.x = Math.max(0, Math.min(b.width - 120, ev.clientX - d.x)); sideState.y = Math.max(0, Math.min(b.height - 60, ev.clientY - d.y));
+      side.style.left = sideState.x + 'px'; side.style.top = sideState.y + 'px'; });
+    sideHead.addEventListener('pointerup', () => { d = null; });
+    sideHead.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button')) (sideState.floating ? dockSide() : detachSide()); });
+    let g = null;
+    sideGrip.addEventListener('pointerdown', (ev) => { g = { x: ev.clientX, w: side.offsetWidth }; sideGrip.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+    sideGrip.addEventListener('pointermove', (ev) => { if (!g) return; sideState.w = Math.max(260, Math.min(root.getBoundingClientRect().width * 0.7, g.w + (g.x - ev.clientX))); side.style.width = sideState.w + 'px'; });
+    sideGrip.addEventListener('pointerup', () => { g = null; }); }
   const stat = h('span', { class: 'tp-stat' });
   const b2 = h('button', { onclick: () => setMode('2d') }, '2D'), b3 = h('button', { onclick: () => setMode('3d') }, '3D');
   const sel = (items, cur, fn) => { const e = h('select', { onchange: () => fn(e.value) }, items.map(([v, t]) => h('option', { value: v, selected: v === cur ? '' : null }, t))); return e; };
@@ -148,7 +183,8 @@ export function mountViewer(el, tl, opts = {}) {
     h('label', { title: 'With an event selected, follow its whole causal chain instead of only direct links.' }, trace, 'Trace chain'), search,
     h('label', {}, 'Engine', engSel), h('button', { onclick: () => { tl.leaveStep(); tl.fit(); } }, 'Fit all'), stat);
   const note = h('div', { class: 'tp-note', role: 'status' });
-  const root = h('div', { class: 'tp-root' }, bar, note, h('div', { class: 'tp-main' }, stage, side));
+  const mainEl = h('div', { class: 'tp-main' }, stage, side);
+  const root = h('div', { class: 'tp-root' }, bar, note, mainEl);
   el.replaceChildren(root);
 
   const r2 = new Canvas2DRenderer(c2, tl);
@@ -477,7 +513,7 @@ export function mountViewer(el, tl, opts = {}) {
       th.sev.map((c, i) => sw(c, 'sev ' + i)), sw('transparent', 'inferred', 'border:1.6px solid #9aa6b8;border-radius:50%'), sw('#9aa6b855', 'time uncertainty', 'width:22px;height:6px;border:1px solid #9aa6b8'),
       sw(th.edge, 'causal / order link', 'height:2px;width:18px'), sw(th.prov, 'provenance link', 'height:2px;width:18px'),
       sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw('transparent', 'direct', `border:3.5px solid ${th.support};border-radius:50%`), sw('transparent', 'correlated', `border:1.6px solid ${th.support};border-radius:50%`), sw('transparent', 'suspected', `border:1.6px dotted ${th.support};border-radius:50%`), sw(th.contradict, 'same rings in this colour: against'), sw('transparent', 'supplied, unverified (filled when verified)', `border:1.6px solid ${th.supplied}`), sw('transparent', 'not addressed by the hypothesis', 'border:1.6px dashed #7c8798;border-radius:50%'), sw('transparent', 'new since last seen', `border:1.6px solid ${th.fresh}`), sw(th.conflict, 'contradiction')));
-    side.replaceChildren(...[narr, detail, related, clusters, gapSec, planSec, hyps, lintSec, legend].filter(Boolean));
+    sideBody.replaceChildren(...[narr, detail, related, clusters, gapSec, planSec, hyps, lintSec, legend].filter(Boolean));
     active().invalidate();
   }
 
@@ -488,10 +524,10 @@ export function mountViewer(el, tl, opts = {}) {
   });
   const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'q' || ev.key === 'Q') tl.setQuiet({ hide: !tl.view.quiet.hide }); else if (ev.key === 'ArrowRight') go(tl.view.step + 1); else if (ev.key === 'ArrowLeft') go(Math.max(0, tl.view.step - 1)); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
-  setMode(opts.mode === '3d' ? '3d' : '2d'); renderSide(); renderNote(); syncMenu();
+  setMode(opts.mode === '3d' ? '3d' : '2d'); placeSide(); renderSide(); renderNote(); syncMenu();
 
   return {
-    setMode, go, setStory: switchStory, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
+    setMode, go, setStory: switchStory, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
     destroy() { cancelAnimationFrame(anim); off(); document.removeEventListener('click', closeMenu); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }

@@ -182,3 +182,19 @@ test('hiding gives the same mask in both engines', async () => {
   assert.ok(a.hidden().shown < 100 && a.hidden().shown > 5);
   assert.deepEqual(a.hidden(), b.hidden()); assert.deepEqual([...a.mask], [...b.mask]); assert.equal(a.pivot.shown, b.pivot.shown);
 });
+
+test('the gaps example exercises standing: a relay, supplied data, a linchpin, undistinguishing evidence, a cleared asset', async () => {
+  const ds = scenarios.find((s) => s.id === 'gaps').build(), tl = await make(ds, 'js'), i = (id) => tl.store.eventIds.get(id);
+  assert.equal(linchpins(tl).leader, 'H1'); assert.equal(linchpins(tl).events.get(i('a2')), 'H4');
+  assert.equal(corroboration(tl, i('e1')).n, 2, 'flow and billing; the SIEM relays the flow logs');
+  assert.equal(corroboration(tl, i('e3')).n, 3);
+  assert.equal(distinguishes(tl, i('b8')).distinguishes, false);
+  assert.deepEqual(originOf(tl.store, i('a0')), { label: 'Message trace emailed by client IT', supplied: true, verified: null, unverified: true });
+  assert.ok(originOf(tl.store, i('e8')).verified);
+  assert.equal(tally(tl, 'H3').unweighted, 1);
+  tl.goStep(11);
+  assert.equal(tl.hiding, true, 'the last step asks for the hidden view');
+  assert.ok(tl.hidden().shown < 30);
+  assert.equal(ds.entities.find((e) => e.id === 'bastion-2 (standby)').claims[0].stance, 'contradict');
+  assert.ok(ds.entities.filter((e) => e.claims).length >= 12 && ds.meta.incidentWindow.length === 2);
+});

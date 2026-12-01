@@ -98,3 +98,5 @@ commit. It only runs when started by hand.
 ## Hosting the examples elsewhere
 
 Every page uses relative paths, so any static host can serve a checkout of the repository.
+
+The page template in `skills/tempora-dfir-timeline/SKILL.md` is pinned to a release commit too; update it with the others.

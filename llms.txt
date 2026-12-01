@@ -15,5 +15,6 @@ Read docs/LLM-GUIDE.md first. It is complete on its own.
 - [Page template](examples/template.html): the standalone HTML page to copy
 - [Data model reference](docs/DATA-MODEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [DFIR skill](skills/tempora-dfir-timeline/SKILL.md): instructions for an AI system building incident timelines with tempora
 - [Decision records](docs/adr/README.md): why the library is shaped as it is, and what is decided but not built
 - [Interactions](docs/INTERACTIONS.md): sequence and state diagrams for selection, walkthroughs, the hypothesis lens and live additions
