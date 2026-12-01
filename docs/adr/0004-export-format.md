@@ -1,6 +1,6 @@
 # ADR 0004: CSV export of the current view
 
-- **Status:** Accepted. Events, gaps, links and claims are implemented in 0.4; asset rows follow with 0.5.
+- **Status:** Accepted. Events, gaps, links and claims since 0.4; asset rows and asset claims since 0.5.
 - **Date:** 2026-12-01
 - **Decided by:** Mehmet Yilmaz (cablepull)
 

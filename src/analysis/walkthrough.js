@@ -37,6 +37,12 @@ export function generateWalkthrough(tl, hyp) {
     return { title: `${k + 1}. ${g.cluster ? g.cluster.name : 'Around ' + day}`, text: parts.join(' '), window: span(idx), cites: idx.map((i) => s.rows[i].id), hypothesis: hyp.id, generated: true };
   });
   // The closing step: what contradicts the hypothesis, and what it says nothing about.
+  if (hyp.kind) {                                    // an asset or a group: the closing step says what limits the answer
+    const against = claims.filter((x) => x.claim.stance === 'contradict').map((x) => x.i);
+    out.push({ title: `${out.length + 1}. What limits this answer`, text: hyp.answer, window: against.length ? span(against) : claims.length ? span(claims.map((x) => x.i)) : [s.range[0], s.range[1]],
+      cites: against.map((i) => s.rows[i].id), hypothesis: hyp.id, generated: true, closing: true });
+    return { id: 'hyp:' + hyp.id, name: hyp.question, hypothesis: hyp.id, generated: true, scope: hyp.kind, steps: out };
+  }
   const con = claims.filter((x) => x.claim.stance === 'contradict'), un = hyp.unexplained.filter((i) => s.rows[i].id != null);
   const closing = [...con.map((x) => x.i), ...un.slice(0, 8)];
   const text = (con.length ? `${con.length} event${con.length === 1 ? '' : 's'} contradict${con.length === 1 ? 's' : ''} this hypothesis: ${list(con.map(say))}. ` : 'No recorded evidence contradicts this hypothesis. ')

@@ -8,7 +8,7 @@
  * @returns {null | {hypothesis, support:{i,claim}[], contradict:{i,claim}[], silent:number[], state:'support'|'contradict'|'mixed'|'silent'}}
  */
 export function relevance(tl, indices, hypId) {
-  const h = tl.hyp.find((x) => x.id === hypId);
+  const h = tl.lens(hypId);
   if (!h) return null;
   const support = [], contradict = [], silent = [];
   for (const i of indices) {
@@ -21,7 +21,7 @@ export function relevance(tl, indices, hypId) {
 
 /** Events in a time window that the hypothesis makes a claim about but `exclude` does not contain. */
 export function omitted(tl, hypId, t0, t1, exclude = new Set()) {
-  const h = tl.hyp.find((x) => x.id === hypId), s = tl.store, out = [];
+  const h = tl.lens(hypId), s = tl.store, out = [];
   if (!h) return out;
   for (const [i, claim] of h.byEvent) if (!exclude.has(i) && s.tMax[i] >= t0 && s.tMin[i] <= t1) out.push({ i, claim });
   return out.sort((a, b) => s.tMin[a.i] - s.tMin[b.i] || a.i - b.i);

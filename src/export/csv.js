@@ -36,7 +36,7 @@ export function cell(v) {
 export function exportCSV(tl, opts = {}) {
   const s = tl.store, rows = [], col = new Map(CSV_COLUMNS.map((c, k) => [c, k]));
   const push = (o) => { const r = new Array(CSV_COLUMNS.length).fill(''); for (const k in o) { if (!col.has(k)) throw new Error(`tempora: no CSV column "${k}"`); r[col.get(k)] = cell(o[k]); } rows.push(r.join(',')); };
-  const lens = tl.hyp.find((h) => h.id === tl.view.hypothesis) || null, rel = tl.relevantSet(), mask = tl.mask, f = tl.focus();
+  const lens = tl.lens(), rel = tl.relevantSet(), mask = tl.mask, f = tl.focus();
   const st = tl.view.step >= 0 ? tl.steps()[tl.view.step] : null, cited = new Set(tl.cited());
   const included = []; for (let i = 0; i < s.n; i++) if (!mask || mask[i]) included.push(i);
   included.sort((a, b) => s.tMin[a] - s.tMin[b] || a - b);
@@ -45,6 +45,7 @@ export function exportCSV(tl, opts = {}) {
   const setting = (k, v) => push({ record_type: 'view', setting: k, value: v });
   setting('schema', CSV_SCHEMA); setting('library', 'tempora ' + (opts.version || VERSION));
   setting('case', s.meta.title || ''); setting('exported_at', isoMicros(opts.now ?? Date.now() * 1000));
+  setting('scope', tl.scopePath().map((x) => x.label).join(' > '));
   setting('lens', lens ? `${lens.id}: ${lens.name}` : 'none'); setting('lens_chosen_by_hand', !!tl.view.lensPinned);
   setting('walkthrough', tl.story().name); setting('step', st ? st.title : 'none');
   setting('hide_not_relevant', !!q.hide); setting('hiding_now', !!rel);
@@ -53,6 +54,7 @@ export function exportCSV(tl, opts = {}) {
   setting('clock_correction', !!s.applySkew); setting('known_as_of', tl.filter.asOf === Infinity ? '' : isoMicros(tl.filter.asOf));
   setting('minimum_severity', tl.filter.minSev); setting('text_filter', tl.filter.text); setting('hide_inferred', !!tl.filter.hideInferred);
   setting('events_exported', included.length); setting('events_in_case', s.n);
+  { const sc0 = tl.scopes(); if (sc0.lenses.size) { const w = sc0.assess.values().next().value.window; setting('incident_window', `${isoMicros(w.t0)} to ${isoMicros(w.t1)}${w.assumed ? ' (assumed)' : ''}`); } }
   setting('scope_of_export', 'every event the view holds as relevant, over the whole case, not only the time window on screen');
 
   const why = (i) => {
@@ -93,5 +95,18 @@ export function exportCSV(tl, opts = {}) {
   for (const h of tl.hyp) for (const [i, c] of h.byEvent) if (inSet.has(i)) { const t = tier(tl, c, i);
     push({ record_type: 'claim', id: id(i), scope: h.id, stance: c.stance, weight: c.weight ?? '', tier: t.tier ?? '', note: c.note ?? '', label: h.name, why_included: 'claim about an exported event' }); }
 
-  return '﻿' + [CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';
+  // Assets (from 0.5): one row per entity when the case assesses its assets, and their claims.
+  const sc = tl.scopes();
+  if (sc.lenses.size) {
+    const here = tl.scope(), only = lens && lens.kind === 'group' ? new Set(lens.members.map((a) => a.entity.id)) : here.kind === 'asset' ? new Set([here.id]) : null;
+    for (const a of [...sc.assess.values()].sort((x, y) => y.rank - x.rank)) {
+      if (only && !only.has(a.entity.id)) continue;
+      push({ record_type: 'asset', id: a.entity.id, entity: a.entity.id, entity_name: a.entity.name || '', scope: a.entity.scope ?? '', label: a.label, tier: a.top[0] === 'none' ? '' : a.top[0],
+        time_final_start: a.since == null ? '' : isoMicros(a.since), reason: a.text, corroboration: a.sources.length, corroborating_sources: a.sources.map((x) => x.name || x.id).join(' | '),
+        why_included: only ? 'asset in the current scope' : 'every asset is listed' });
+      for (const [i, c] of a.byEvent) if (inSet.has(i)) { const t = tier(tl, c, i);
+        push({ record_type: 'claim', id: id(i), scope: 'asset:' + a.entity.id, stance: c.stance, weight: c.weight ?? '', tier: t.tier ?? '', note: c.note ?? '', label: `Is ${a.entity.name || a.entity.id} compromised?`, why_included: 'claim about an exported event' }); }
+    }
+  }
+  return '\ufeff' + [CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';
 }

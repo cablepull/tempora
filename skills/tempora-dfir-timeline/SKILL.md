@@ -162,6 +162,38 @@ second intruder, false positive).
 - The score is a plain sum of your own weights. It organises the argument. Never present it as a
   probability or as the conclusion.
 
+## Is each asset compromised?
+
+In an incident, every host, account and service that matters needs an answer. Do not write a
+hypothesis per asset. Write the evidence on the entity, in the same shape as a hypothesis claim,
+and the page works out the status.
+
+```json
+{ "id": "bastion-1", "name": "bastion-1", "type": "host", "scope": "Access path",
+  "claims": [
+    { "event": "d5", "stance": "support",    "weight": 3, "note": "sensor removed by root" },
+    { "event": "z1", "stance": "contradict", "weight": 3, "note": "swept and compared with its build image" }
+  ] }
+```
+
+- `stance` is toward "this asset is compromised". `weight` uses the same three tests: 3 direct,
+  2 correlated, 1 suspected.
+- An event can carry a claim for a hypothesis and a claim for an asset, with different weights.
+  They answer different questions.
+- `scope` is an optional group name (a segment, a team, a system set). It is separate from
+  `group`, which only orders lanes.
+- Set `meta.incidentWindow: [start, end]`. An asset with no evidence is reported as "no
+  evidence" only if a source watched it for that whole window with no gap. Otherwise it is "not
+  assessable", which is the honest answer when nobody could have seen.
+- A source watches an entity when it has events for it. If a source covers an entity it logged
+  nothing for, say so: `sources[].covers: ["<entity id>"]`.
+- Only direct evidence clears an asset. Record it when you have it: a verified clean image, a
+  full sweep.
+- Never write these claims on the event. The validator rejects `events[].bearsOn`.
+
+The statuses are: confirmed, likely, suspected, disputed (strong evidence both ways), cleared,
+no evidence, not assessable.
+
 ## The walkthrough
 
 `narrative.steps`, each with `title`, `text`, `window` (`[start, end]`, wide enough for every
@@ -213,10 +245,11 @@ Times are ISO-8601 UTC strings or microseconds since the Unix epoch. Durations a
 
 ```js
 {
-  meta:       { title, blurb, defaultPivot },            // "entity" | "source"
+  meta:       { title, blurb, defaultPivot, incidentWindow },   // "entity" | "source"; [start, end]
   sources:    [ { id, name, kind, artifact, granularityUs, clock: { offsetUs, uncertaintyUs, note },
                   origin, supplied, verified: { by, how }, feeds } ],
-  entities:   [ { id, name, type, group } ],             // group orders lanes: "1 people", "2 hosts"
+  entities:   [ { id, name, type, group, scope,          // group orders lanes: "1 people", "2 hosts"
+                  claims: [ { event, stance, weight, note } ] } ],   // is this asset compromised?
   events:     [ { id, entity, source, label, kind, sev,  // sev: integer 0 to 5
                   t,                                     // OR tMin + tMax, OR t: null
                   observed, confidence, basis, derivedFrom, wouldConfirm,
@@ -286,6 +319,7 @@ const summary = timeline.append({
 - [ ] Records of the same activity are linked with `correlated`; relays are marked with `feeds`.
 - [ ] Every step cites the events its text relies on, and its window contains them.
 - [ ] Every contradiction and every detected silence is explained in a step or stated as unexplained.
+- [ ] Every asset that matters has claims on its entity; `meta.incidentWindow` is set; anything cleared has direct evidence.
 - [ ] No hash, record text, end time, attribution or time zone was made up.
 
 ## What to tell the analyst with the page
@@ -295,6 +329,7 @@ const summary = timeline.append({
 - The gaps that matter, with their causes.
 - The collection plan: the open `wouldConfirm` items, most valuable first.
 - Where the hypotheses stand and what evidence would change that.
+- The assets by status, and say plainly how many are "not assessable" and why.
 - These limits: the page loads the library from cdn.jsdelivr.net and does not open offline; the
   dataset sits in the HTML in clear text, so the file is case material; tempora's checks have
   been exercised on synthetic cases only and are an aid, not a substitute for review.

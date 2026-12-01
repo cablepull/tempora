@@ -1,6 +1,6 @@
 # ADR 0003: One page shape at every scope, drilling as a stack, and reading through
 
-- **Status:** Accepted; not yet implemented. Target releases 0.5 (page, drilling) and 0.6 (reading through).
+- **Status:** Accepted. Decisions 1 to 6 and 10 are implemented in release 0.5.0; decisions 7 to 9 (the guarantees, read-through and progress) are not, and are planned for 0.6.
 - **Date:** 2026-12-01
 - **Decided by:** Mehmet Yilmaz (cablepull)
 - **Depends on:** [ADR 0002](0002-scopes-and-asset-assessment.md)
@@ -117,3 +117,13 @@ flowchart TD
   H --> A
   G -- yes --> I[End. Show what was skipped as a count, and progress]
 ```
+
+## Implementation notes (0.5.0)
+
+- The scope page sits at the top of the information panel, above the walkthrough. At group and
+  asset scope the case-wide sections (clusters, gap list, collection plan, hypothesis cards,
+  checks) are hidden so the page reads as one scope.
+- Clicking a lane's label opens that asset. From an event, "Bears on these assets" links to each.
+- Going back does not restore the lane grouping if a step changed it.
+- The count line names the lens; per-event "why am I seeing this" is in the CSV (`why_included`)
+  and not yet on the graph.

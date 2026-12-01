@@ -62,10 +62,10 @@ microseconds since the Unix epoch. Durations are numbers in microseconds: one se
 
 ```js
 {
-  meta:       { title, blurb, defaultPivot },           // defaultPivot: "entity" | "source"
+  meta:       { title, blurb, defaultPivot, incidentWindow: [start, end] },   // defaultPivot: "entity" | "source"
   sources:    [ { id, name, kind, artifact, granularityUs, clock: { offsetUs, uncertaintyUs, note },
                   origin, supplied, verified: { by, how }, feeds } ],
-  entities:   [ { id, name, type, group } ],
+  entities:   [ { id, name, type, group, scope, claims: [ { event, stance, weight, note } ] } ],
   events:     [ { id, entity, source, label, kind, sev,
                   t,                // OR tMin + tMax, OR t: null
                   observed, confidence, basis, derivedFrom, wouldConfirm,
@@ -267,6 +267,38 @@ This is `examples/minimal.json`. It builds with no errors and no warnings.
   ] }
 }
 ```
+
+## Is each asset compromised?
+
+In an incident, every host, account and service that matters needs an answer. Do not write a
+hypothesis per asset. Write the evidence on the entity, in the same shape as a hypothesis claim,
+and the page works out the status.
+
+```json
+{ "id": "bastion-1", "name": "bastion-1", "type": "host", "scope": "Access path",
+  "claims": [
+    { "event": "d5", "stance": "support",    "weight": 3, "note": "sensor removed by root" },
+    { "event": "z1", "stance": "contradict", "weight": 3, "note": "swept and compared with its build image" }
+  ] }
+```
+
+- `stance` is toward "this asset is compromised". `weight` uses the same three tests: 3 direct,
+  2 correlated, 1 suspected.
+- An event can carry a claim for a hypothesis and a claim for an asset, with different weights.
+  They answer different questions.
+- `scope` is an optional group name (a segment, a team, a system set). It is separate from
+  `group`, which only orders lanes.
+- Set `meta.incidentWindow: [start, end]`. An asset with no evidence is reported as "no
+  evidence" only if a source watched it for that whole window with no gap. Otherwise it is "not
+  assessable", which is the honest answer when nobody could have seen.
+- A source watches an entity when it has events for it. If a source covers an entity it logged
+  nothing for, say so: `sources[].covers: ["<entity id>"]`.
+- Only direct evidence clears an asset. Record it when you have it: a verified clean image, a
+  full sweep.
+- Never write these claims on the event. The validator rejects `events[].bearsOn`.
+
+The statuses are: confirmed, likely, suspected, disputed (strong evidence both ways), cleared,
+no evidence, not assessable.
 
 ## What the reader does with it
 

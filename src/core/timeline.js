@@ -8,6 +8,7 @@ import { evaluateHypotheses } from '../analysis/hypotheses.js';
 import { validate, ENUMS } from '../analysis/validate.js';
 import { generateWalkthrough } from '../analysis/walkthrough.js';
 import { lintNarrative } from '../analysis/narrative.js';
+import { scopeLenses } from '../analysis/assets.js';
 import { DEFAULT_TIERS, tier, tierRank, corroboration, distinguishes, linchpins, originOf } from '../analysis/standing.js';
 
 // A shallow, list-by-list copy: the timeline owns its lists (so append can change them) while
@@ -47,6 +48,7 @@ export class Timeline {
     this.stats = { solve: null, conflicts: [] };
     // Live additions: what arrived or moved since the reader last acknowledged.
     this.fresh = new Set(); this.freshClaims = []; this.ghosts = new Map(); this.changes = [];
+    this.scopeStack = []; this._lazyStories = new Map(); this._scopes = null;
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -106,7 +108,10 @@ export class Timeline {
     this.hyp = evaluateHypotheses(s);
     // Stories: the investigation as written, plus one generated walkthrough per hypothesis.
     this.stories = [{ id: 'main', name: 'The investigation', steps: s.narrative.steps }, ...this.hyp.map((h) => generateWalkthrough(this, h))];
-    if (!this.stories.some((x) => x.id === this.view.story)) { this.view.story = 'main'; this.view.step = -1; }
+    // Scopes: asset and group lenses are computed with the hypotheses; their stories on demand.
+    this._scopes = null; this._lazyStories = new Map();
+    if (!this.storyById(this.view.story)) { this.view.story = 'main'; this.view.step = -1; }
+    if (this.view.hypothesis && !this.lens()) { this.view.hypothesis = null; this.view.lensPinned = false; }
     this.dataRev++;
     this.mask = null; this.hiding = false;
     this.applyPivot(); this.applyFilter();
@@ -156,7 +161,7 @@ export class Timeline {
    * selection with what it is linked to, and what the current step cites.
    */
   relevantSet() {
-    const q = this.view.quiet, h = this.hyp && this.hyp.find((x) => x.id === this.view.hypothesis);
+    const q = this.view.quiet, h = this.hyp && this.lens();
     const st = this.view.step >= 0 ? this.steps()[this.view.step] : null;
     if (!h || !((q.hide && this.view.lensPinned) || (st && st.quiet === 'remove'))) return null;
     const set = new Set(), min = tierRank(q.minTier);
@@ -198,9 +203,9 @@ export class Timeline {
     if (vs.quiet) Object.assign(this.view.quiet, vs.quiet);
     if (vs.filter) Object.assign(this.filter, vs.filter, { asOf: vs.filter.asOf == null ? Infinity : vs.filter.asOf });
     if (vs.pivot && ENUMS.pivot.includes(vs.pivot)) this.view.pivot = vs.pivot;
-    if (vs.story && this.stories.some((x) => x.id === vs.story)) this.view.story = vs.story;
+    if (vs.story && this.storyById(vs.story)) this.view.story = vs.story;
     if (vs.step != null && vs.step >= 0 && this.steps()[vs.step]) this.view.step = vs.step;
-    if (vs.hypothesis !== undefined) { this.view.hypothesis = this.hyp.some((h) => h.id === vs.hypothesis) ? vs.hypothesis : null; this.view.lensPinned = !!(vs.byHand && this.view.hypothesis); }
+    if (vs.hypothesis !== undefined) { this.view.hypothesis = this.lens(vs.hypothesis) ? vs.hypothesis : null; this.view.lensPinned = !!(vs.byHand && this.view.hypothesis); }
     this.applyPivot(); this.applyFilter(); this.emit('quiet');
   }
   setFilter(patch) { Object.assign(this.filter, patch); this.applyFilter(); this.emit('filter'); }
@@ -233,7 +238,70 @@ export class Timeline {
 
   // ---- stories and the hypothesis lens ----------------------------------------------------------
   /** The walkthrough being followed: the investigation, or the generated case for one hypothesis. */
-  story() { return this.stories.find((x) => x.id === this.view.story) || this.stories[0]; }
+  story() { return this.storyById(this.view.story) || this.stories[0]; }
+  /** A walkthrough by id. Those for assets and groups are generated when first asked for. */
+  storyById(id) {
+    const st = this.stories.find((x) => x.id === id); if (st) return st;
+    if (typeof id !== 'string' || !id.startsWith('hyp:')) return null;
+    if (this._lazyStories.has(id)) return this._lazyStories.get(id);
+    const lens = this.scopes().lenses.get(id.slice(4)); if (!lens) return null;
+    const story = generateWalkthrough(this, lens); this._lazyStories.set(id, story); return story;
+  }
+
+  // ---- scopes: case, group, asset (ADR 0002, 0003) ---------------------------------------------
+  /** Asset assessments and the lenses for assets and groups, computed once per data revision and threshold set. */
+  scopes() { const key = this.tiers.correlated + ':' + this.tiers.direct; if (!this._scopes || this._scopes.key !== key) { this._scopes = { key, ...scopeLenses(this) }; this._lazyStories = new Map(); } return this._scopes; }
+  /** The lens being read through: a case hypothesis, or an asset or group ("asset:<id>", "group:<name>"). */
+  lens(id = this.view.hypothesis) { if (id == null) return null; return this.hyp.find((h) => h.id === id) || (typeof id === 'string' && (id.startsWith('asset:') || id.startsWith('group:')) ? this.scopes().lenses.get(id) || null : null); }
+  /** Where the reader is: { kind: 'case' } or { kind: 'group' | 'asset', id }. */
+  scope() { return this.view.scope || { kind: 'case' }; }
+  /** The path from the case to the current scope, for a breadcrumb. */
+  scopePath() {
+    const sc = this.scope(), path = [{ kind: 'case', label: this.store.meta.title || 'Case' }];
+    if (sc.kind === 'group') path.push({ kind: 'group', id: sc.id, label: sc.id });
+    if (sc.kind === 'asset') { const e = this.store.entities.get(sc.id); if (e && e.scope != null) path.push({ kind: 'group', id: e.scope, label: e.scope }); path.push({ kind: 'asset', id: sc.id, label: (e && e.name) || sc.id }); }
+    return path;
+  }
+  /**
+   * Open a narrower scope, remembering exactly where the reader was. The lens becomes the scope,
+   * its walkthrough is generated, and the reader lands on the step sharing the evidence they came from.
+   */
+  pushScope(scope) {
+    const id = scope.kind + ':' + scope.id, lens = this.lens(id);
+    if (!lens && scope.kind !== 'case') { if (scope.kind !== 'asset' || this.store.entities.idx(scope.id) < 0) return false; }
+    this.scopeStack.push(this.#place());
+    this.#enterScope(scope, lens);
+    return true;
+  }
+  /** Go back to where the reader was before the last pushScope. */
+  popScope() {
+    const p = this.scopeStack.pop(); if (!p) return false;
+    Object.assign(this.view, { scope: p.scope, story: this.storyById(p.story) ? p.story : 'main', hypothesis: this.lens(p.hypothesis) ? p.hypothesis : null, lensPinned: p.lensPinned, selected: p.selected < this.store.n ? p.selected : -1, cluster: p.cluster });
+    this.view.step = this.steps()[p.step] ? p.step : -1;
+    const st = this.steps()[this.view.step]; this.filter.asOf = st && st.asOf != null ? st.asOf : Infinity;
+    this.applyFilter(); this.view.t0 = p.t0; this.view.t1 = p.t1; this.emit('scope');
+    return true;
+  }
+  /** Jump to a scope on the path (breadcrumb), unwinding the stack to it when it is there. */
+  setScope(scope) {
+    const same = (a, b) => a.kind === b.kind && a.id === b.id;
+    for (let k = this.scopeStack.length - 1; k >= 0; k--) if (same(this.scopeStack[k].scope, scope)) { this.scopeStack.length = k + 1; return this.popScope(); }
+    if (scope.kind === 'case') { this.scopeStack.length = 0; this.#enterScope({ kind: 'case' }, null); return true; }
+    return this.pushScope(scope);
+  }
+  #place() { const v = this.view; return { scope: this.scope(), story: v.story, step: v.step, hypothesis: v.hypothesis, lensPinned: v.lensPinned, selected: v.selected, cluster: v.cluster, t0: v.t0, t1: v.t1 }; }
+  #enterScope(scope, lens) {
+    const here = this.view.step >= 0 ? this.steps()[this.view.step] : null, mine = new Set(here ? here.cites || [] : []);
+    if (this.view.selected >= 0 && this.store.rows[this.view.selected].id != null) mine.add(this.store.rows[this.view.selected].id);
+    this.view.scope = scope; this.view.selected = -1; this.view.cluster = null; this.filter.asOf = Infinity;
+    if (scope.kind === 'case') { this.view.story = 'main'; this.view.step = -1; this.view.hypothesis = null; this.view.lensPinned = false; }
+    else {
+      this.view.hypothesis = lens ? lens.id : null; this.view.lensPinned = !!lens;      // the reader opened it: the view follows
+      this.view.story = lens ? 'hyp:' + lens.id : 'main'; this.view.step = -1;
+      if (lens) { const steps = this.steps(); let best = 0, land = 0; steps.forEach((st, k) => { const n = (st.cites || []).filter((c) => mine.has(c)).length; if (n > best) { best = n; land = k; } }); if (steps.length) this.view.step = land; }
+    }
+    this.applyFilter(); this.emit('scope');
+  }
   steps() { return this.story().steps; }
 
   /**
@@ -241,7 +309,7 @@ export class Timeline {
    * so stepping through a walkthrough no longer replaces the reader's choice.
    */
   setHypothesis(id, { pin = true } = {}) {
-    this.view.hypothesis = id && this.hyp.some((h) => h.id === id) ? id : null;
+    this.view.hypothesis = id && this.lens(id) ? id : null;
     this.view.lensPinned = !!(pin && this.view.hypothesis);     // what the reader sets by hand stays set
     this.applyFilter();
     this.emit('hypothesis');
@@ -250,7 +318,7 @@ export class Timeline {
   followStory() {
     this.view.lensPinned = false;
     const st = this.steps()[this.view.step];
-    if (st && st.hypothesis !== undefined) this.view.hypothesis = this.hyp.some((h) => h.id === st.hypothesis) ? st.hypothesis : null;
+    if (st && st.hypothesis !== undefined) this.view.hypothesis = this.lens(st.hypothesis) ? st.hypothesis : null;
     this.applyFilter();
     this.emit('hypothesis');
   }
@@ -260,7 +328,7 @@ export class Timeline {
    * with the current one, or failing that the nearest in time. Returns the step landed on, or -1.
    */
   setStory(id) {
-    const to = this.stories.find((x) => x.id === id);
+    const to = this.storyById(id);
     if (!to) return -1;
     let land = -1;
     if (this.view.step >= 0 && to.steps.length) {
@@ -285,7 +353,7 @@ export class Timeline {
     if (!steps.length) return null;
     k = Math.max(0, Math.min(steps.length - 1, k));
     const st = steps[k]; this.view.step = k;
-    if (!this.view.lensPinned && st.hypothesis !== undefined) this.view.hypothesis = st.hypothesis != null && this.hyp.some((h) => h.id === st.hypothesis) ? st.hypothesis : null;
+    if (!this.view.lensPinned && st.hypothesis !== undefined) this.view.hypothesis = st.hypothesis != null && this.lens(st.hypothesis) ? st.hypothesis : null;
     if (ENUMS.pivot.includes(st.pivot) && st.pivot !== this.view.pivot) { this.view.pivot = st.pivot; this.applyPivot(); }   // unknown values are ignored
     this.view.selected = -1; this.view.cluster = null;
     this.filter.asOf = st.asOf == null ? Infinity : st.asOf; this.applyFilter();
@@ -358,7 +426,8 @@ export class Timeline {
       lint: new Map(lintNarrative(this).filter((l) => l.level !== 'info').map((l) => [l.message, l.step])),
       gaps: this.gaps.map((g) => ({ ...g, laneKey: this.pivot.lanes[g.lane].key })),
       tiers: new Map(this.hyp.flatMap((h) => [...h.byEvent].map(([i, c]) => [h.id + '|' + s.rows[i].id, tier(this, c, i).tier]))),
-      verified: new Map(s.sources.items.map((x) => [x.id, !!x.verified])) };
+      verified: new Map(s.sources.items.map((x) => [x.id, !!x.verified])),
+      assets: new Map([...this.scopes().assess.values()].map((x) => [x.entity.id, x.status])) };
   }
 
   /**
@@ -398,6 +467,13 @@ export class Timeline {
     for (const h of patch.hypotheses || []) { const x = d.hypotheses.find((y) => y.id === h.id); if (x) Object.assign(x, h, { claims: [...x.claims, ...(h.claims || [])] }); else d.hypotheses.push({ ...h, claims: [...(h.claims || [])] }); }
     const newClaims = [];
     for (const c of patch.claims || []) {
+      if (c.entity != null) {                          // a claim about whether an asset is compromised
+        const k = d.entities.findIndex((y) => y.id === c.entity); if (k < 0) continue;
+        const claim = { event: c.event, stance: c.stance, weight: c.weight, note: c.note }, list = [...(d.entities[k].claims || [])], j = list.findIndex((y) => y.event === c.event);
+        if (j >= 0) list[j] = claim; else list.push(claim);
+        d.entities[k] = { ...d.entities[k], claims: list }; newClaims.push({ hypothesis: 'asset:' + c.entity, event: c.event, stance: c.stance });
+        continue;
+      }
       const h = d.hypotheses.find((y) => y.id === c.hypothesis); if (!h) continue;
       const claim = { event: c.event, stance: c.stance, weight: c.weight, note: c.note }, k = h.claims.findIndex((y) => y.event === c.event);
       if (k >= 0) h.claims[k] = claim; else h.claims.push(claim);
@@ -459,6 +535,7 @@ export class Timeline {
       const was = before.tiers.get(key), now = tier(this, c, i).tier;
       if (was !== now) say('standing', `${id} for ${h.id}: ${was || 'no weight'} to ${now || 'no weight'}.`, [id]);
     }
+    for (const x of this.scopes().assess.values()) { const was = before.assets.get(x.entity.id); if (was && was !== x.status) say('asset', `${x.entity.name || x.entity.id}: ${was.replace('-', ' ')} to ${x.status.replace('-', ' ')}.`, [...x.byEvent.keys()].map((i) => store.rows[i].id).filter((v) => v != null).slice(0, 6), { asset: x.entity.id }); }
     for (const x of store.sources.items) if (before.verified.has(x.id) && before.verified.get(x.id) !== !!x.verified) say('standing', `${x.name || x.id} is ${x.verified ? 'now verified' : 'no longer marked as verified'}.`, []);
     for (const l of lintNarrative(this)) if (l.level !== 'info' && !before.lint.has(l.message)) say('step', `A walkthrough step needs review: ${l.message}`, [], { step: l.step });
 
@@ -492,7 +569,7 @@ export class Timeline {
     const touches = (i) => f.set.has(i) || (s.out.get(i) || []).some((e) => f.set.has(e.b)) || (s.inn.get(i) || []).some((e) => f.set.has(e.a))
       || (s.restsOn.get(i) || []).some((j) => f.set.has(j)) || (s.supports.get(i) || []).some((j) => f.set.has(j));
     const connected = f.set.size ? idx.filter(touches) : [];
-    const h = this.hyp.find((x) => x.id === this.view.hypothesis), onHyp = { support: 0, contradict: 0, events: [] };
+    const h = this.lens(), onHyp = { support: 0, contradict: 0, events: [] };
     if (h) {
       const seen = new Set();
       for (const i of idx) { const c = h.byEvent.get(i); if (c) { onHyp[c.stance === 'contradict' ? 'contradict' : 'support']++; onHyp.events.push(i); seen.add(s.rows[i].id); } }

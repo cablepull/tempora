@@ -99,6 +99,34 @@ fixed in [adr/0004-export-format.md](adr/0004-export-format.md). Without a brows
 node bin/tempora-csv.mjs case.json view.json > case.csv
 ```
 
+## Scopes and asset assessment (0.5)
+
+Decisions: [adr/0002](adr/0002-scopes-and-asset-assessment.md), [adr/0003](adr/0003-scope-page-and-reading-through.md).
+
+| Field | Meaning |
+|---|---|
+| `entities[].claims` | `[{ event, stance, weight, note }]`: evidence that the entity is (`support`) or is not (`contradict`) compromised |
+| `entities[].scope` | the group the entity belongs to; separate from `group`, which orders lanes |
+| `meta.incidentWindow` | `[start, end]`; assumed from the claimed evidence when absent |
+| `sources[].covers` | entity ids the source watches even though it logged nothing for them |
+
+`timeline.scopes()` returns `{ assess, lenses, groups }`. `assess` maps each entity index to
+`{ status, label, since, for, against, coverage, sources, gaps, window, text }`, with `status` one
+of `confirmed`, `disputed`, `likely`, `suspected`, `not-assessable`, `no-evidence`, `cleared`.
+The rule compares the strongest tier on each side; `statusFrom(for, against, covered)` is the
+whole of it.
+
+An asset or a group is a lens like a hypothesis: `setHypothesis('asset:<id>')` or
+`'group:<name>'`. `timeline.lens()` returns the current one. Their walkthroughs are generated when
+first asked for (`storyById('hyp:asset:<id>')`).
+
+Drilling: `pushScope({ kind: 'group' | 'asset', id })` remembers where the reader was, sets the
+lens, and lands on the step sharing the evidence they came from. `popScope()` restores the story,
+step, hypothesis, selection and time window exactly. `setScope(scope)` jumps along the path, and
+`scopePath()` gives the breadcrumb. `store.claimsByEvent` maps an event to every hypothesis and
+asset claim about it. `append` accepts `claims: [{ entity, event, stance, weight, note }]` and
+reports status changes as conclusions of kind `asset`.
+
 ## Adding to a live case
 
 `timeline.append(patch)` takes the same shapes, plus two that only make sense for a change:

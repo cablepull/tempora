@@ -70,7 +70,7 @@ export function originOf(store, i) {
  *            sources:number, directFor:number, directUnverified:number}}
  */
 export function tally(tl, hypId, indices) {
-  const h = tl.hyp.find((x) => x.id === hypId);
+  const h = tl.lens(hypId);
   if (!h) return null;
   const s = tl.store, c = cache(tl), out = { for: { direct: 0, correlated: 0, suspected: 0 }, against: { direct: 0, correlated: 0, suspected: 0 },
     unweighted: 0, sources: 0, directFor: 0, directUnverified: 0 };
@@ -134,7 +134,7 @@ function cache(tl) {
 
 /** Everything about one event's standing under one hypothesis, for panels, marks and exports. */
 export function standingOf(tl, i, hypId) {
-  const h = tl.hyp.find((x) => x.id === hypId), claim = h ? h.byEvent.get(i) : null;
+  const h = tl.lens(hypId), claim = h ? h.byEvent.get(i) : null;
   return { claim: claim || null, ...(claim ? tier(tl, claim, i) : { tier: null, score: 0, weight: 0, why: '' }),
     corroboration: corroboration(tl, i), origin: originOf(tl.store, i), distinguishes: distinguishes(tl, i),
     linchpin: linchpins(tl).events.get(i) || null, inferred: !!(tl.store.flags[i] & FLAG.INFERRED) };

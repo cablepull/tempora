@@ -10,6 +10,22 @@ feed) and multi-analyst notes (a page cannot save into its own file; editing off
 exporting a new copy). Version 0.3 pages load from the CDN and do not yet meet this rule. Prerequisites not yet built: a single-file build, the WASM engine embedded
 as text, and a compact compressed encoding for large datasets.
 
+## Done in 0.5: scopes and assets
+
+Listed feature by feature in [../RELEASES.md](../RELEASES.md). Decisions: adr/0002, adr/0003.
+
+### Known limits of 0.5
+
+- Coverage counts a source as watching an entity if it ever logged an event for it, even outside
+  the incident window.
+- Going back from a scope does not restore the lane grouping when a step had changed it.
+- The scope page has only been looked at in screenshots, on one example case with 18 entities.
+  It has not been tried on hundreds of assets, where the lists will need paging or search.
+- Only the gaps example has asset claims.
+- An asset with no claims can be opened and shows its status and gaps, but has no story.
+- "Why am I seeing this event" is in the CSV, not yet on the graph.
+- 3D does not show lane status marks.
+
 ## Done in 0.4: how much each mark deserves, and a quiet view
 
 Decisions: [adr/0001](adr/0001-evidence-standing-and-quiet-mode.md), [adr/0004](adr/0004-export-format.md).
@@ -97,9 +113,6 @@ are drawn in `INTERACTIONS.md`.
 
 Decisions are in [adr/](adr/README.md). This is the order, which can change.
 
-- **0.5, scopes and asset assessment** (ADR 0002, 0003): case, group and asset scopes; computed
-  compromise status; the scope page, breadcrumb and drill stack. The page and breadcrumb are
-  shown on an example and judged before the rest is built.
 - **0.6, reading through** (ADR 0003): coverage guarantees, read-through order, progress, lanes
   ordered by "compromised since", the coverage map.
 

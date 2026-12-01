@@ -1,6 +1,6 @@
 # ADR 0002: Scopes, and asset assessment as one built-in question
 
-- **Status:** Accepted; not yet implemented. Target release 0.5.
+- **Status:** Accepted. Implemented in release 0.5.0, with the notes at the end.
 - **Date:** 2026-12-01
 - **Decided by:** Mehmet Yilmaz (cablepull)
 - **Depends on:** [ADR 0001](0001-evidence-standing-and-quiet-mode.md) (tiers, origin, gaps)
@@ -166,3 +166,15 @@ flowchart LR
   A1 --> E1[Events and their details]
   A3 --> E2[Events and their details]
 ```
+
+## Implementation notes (0.5.0)
+
+- **Lenses.** An asset or group is addressed as `asset:<id>` or `group:<name>` and is shaped like
+  a scored hypothesis, so hiding, tiers, tallies, walkthroughs and export use one code path.
+- **Coverage** ignores inference sources, and counts a source as watching an entity when it has
+  any event for it, at any time. A source that began logging an entity after the window still
+  counts. Declaring `covers` does not fix that; it is a known approximation.
+- **A group's lens** takes, for each event claimed by several members, the strongest claim.
+- **Asset lanes show a status mark** only when lanes are entities and the case has asset claims.
+- **Decision 12** holds for cards. The toolbar's hypothesis selector does show the asset or group
+  being read, as one extra entry, so the reader can see and clear the lens.

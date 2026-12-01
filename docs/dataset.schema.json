@@ -53,6 +53,12 @@
             }
           },
           "description": "Score thresholds for the correlated and direct tiers. Defaults 1.5 and 2.5."
+        },
+        "incidentWindow": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[start, end] of the incident. Assumed from claimed evidence when absent."
         }
       }
     },
@@ -123,6 +129,13 @@
           "feeds": {
             "type": "string",
             "description": "Id of the source this one only relays."
+          },
+          "covers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Entity ids this source watches even though it logged nothing for them."
           }
         }
       }
@@ -146,6 +159,41 @@
           },
           "group": {
             "type": "string"
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "event",
+                "stance"
+              ],
+              "properties": {
+                "event": {
+                  "type": "string"
+                },
+                "stance": {
+                  "enum": [
+                    "support",
+                    "contradict"
+                  ]
+                },
+                "weight": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3,
+                  "description": "1 suspected, 2 correlated, 3 direct. 0 or absent: supports nothing."
+                },
+                "note": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Evidence that this entity is (support) or is not (contradict) compromised."
+          },
+          "scope": {
+            "type": "string",
+            "description": "The group this entity belongs to. Separate from group, which orders lanes."
           }
         }
       }

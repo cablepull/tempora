@@ -10,9 +10,16 @@ import { FLAG } from '../core/store.js';
 import { relevance, omitted, stepStates, matrix } from '../analysis/relevance.js';
 import { tier, tally, linchpins } from '../analysis/standing.js';
 import { exportCSV } from '../export/csv.js';
+import { STATUS as ASSET } from '../analysis/assets.js';
 
 const CSS = `
 .tp-root{position:relative;display:flex;flex-direction:column;height:100%;background:#0e1116;color:#d6dde8;font:12px/1.45 ui-sans-serif,system-ui,sans-serif}
+.tp-crumb{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-bottom:8px;color:#7c8798}
+.tp-crumb a{color:#58a6c9;cursor:pointer}.tp-crumb a:hover{text-decoration:underline}.tp-crumb b{color:#e6edf3}
+.tp-q{font-size:1.15em;font-weight:600;color:#fff}.tp-ans{margin-top:4px;line-height:1.5}
+.tp-chip{display:inline-block;padding:0 7px;border-radius:9px;border:1px solid;font-size:.9em;white-space:nowrap}
+.tp-asset{display:flex;gap:8px;align-items:baseline;padding:4px 6px;border-radius:5px;cursor:pointer}.tp-asset:hover{background:#1a212c}
+.tp-asset span.n{color:#e6edf3;flex:1}.tp-asset span.w{color:#7c8798;white-space:nowrap}
 .tp-menu{position:absolute;z-index:30;top:100%;left:0;margin-top:4px;min-width:310px;background:#151a22;border:1px solid #2a3342;border-radius:8px;padding:10px 12px;display:none;flex-direction:column;gap:8px;box-shadow:0 10px 30px #0009}
 .tp-menu.open{display:flex}.tp-menu label{display:flex;gap:8px;align-items:center;justify-content:space-between;color:#c9d3e0}.tp-menu label.c{justify-content:flex-start}
 .tp-menu hr{border:0;border-top:1px solid #232b38;margin:2px 0;width:100%}.tp-menu small{color:#7c8798}
@@ -152,7 +159,8 @@ export function mountViewer(el, tl, opts = {}) {
   const b2 = h('button', { onclick: () => setMode('2d') }, '2D'), b3 = h('button', { onclick: () => setMode('3d') }, '3D');
   const sel = (items, cur, fn) => { const e = h('select', { onchange: () => fn(e.value) }, items.map(([v, t]) => h('option', { value: v, selected: v === cur ? '' : null }, t))); return e; };
   const pivotSel = sel([['entity', 'entity'], ['source', 'evidence source'], ['kind', 'event kind'], ['group', 'group'], ['origin', 'origin of data']], tl.view.pivot, (v) => tl.setPivot(v));
-  const hypItems = () => [['', 'none'], ...tl.hyp.map((x) => [x.id, `${x.id}: ${x.name}`])];
+  const lensName = (id = tl.view.hypothesis) => { const L = tl.lens(id); return L && L.kind ? L.label : id; };
+  const hypItems = () => { const L = tl.lens(); return [['', 'none'], ...tl.hyp.map((x) => [x.id, `${x.id}: ${x.name}`]), ...(L && L.kind ? [[L.id, `${L.kind}: ${L.label}`]] : [])]; };
   const hypSel = sel(hypItems(), tl.view.hypothesis || '', (v) => tl.setHypothesis(v || null));
   const engSel = sel([['wasm', 'WASM (Rust)'], ['js', 'JavaScript']], tl.engine.name, async (v) => { try { await tl.setEngine(v); } catch (e) { engSel.value = tl.engine.name; } });
   const skew = h('input', { type: 'checkbox', checked: '', onchange: () => tl.setSkew(skew.checked) });
@@ -190,7 +198,7 @@ export function mountViewer(el, tl, opts = {}) {
     hideBox.checked = v.hide; tierSel.value = v.minTier; srcNum.value = String(v.minSources); undBox.checked = v.undistinguishing;
     thC.value = String(t.correlated); thD.value = String(t.direct);
     thNote.textContent = `correlated from ${t.correlated}, direct from ${t.direct}` + (moved ? ' (changed from the case\u2019s own; exports say so)' : '');
-    const why = tl.hiding ? `evidence bearing on ${tl.view.hypothesis}` + (v.minTier !== 'suspected' ? `, ${v.minTier} and above` : '') + (v.minSources > 1 ? `, ${v.minSources}+ sources` : '') : hd.shown < hd.total ? 'filtered' : '';
+    const why = tl.hiding ? `evidence bearing on ${lensName()}` + (v.minTier !== 'suspected' ? `, ${v.minTier} and above` : '') + (v.minSources > 1 ? `, ${v.minSources}+ sources` : '') : hd.shown < hd.total ? 'filtered' : '';
     const nf = (x) => x.toLocaleString('en-US');
     count.textContent = hd.shown < hd.total ? `showing ${nf(hd.shown)} of ${nf(hd.total)} events: ${why}` : `all ${nf(hd.total)} events`;
     count.classList.toggle('on', hd.shown < hd.total);
@@ -267,6 +275,7 @@ export function mountViewer(el, tl, opts = {}) {
     const d = drag; drag = null; if (!d || d.moved) return;
     const hit = active().pick(...rel(ev));
     if (hit && hit.type === 'fresh') return nextFresh(hit.side);
+    if (!hit && mode === '2d' && tl.pivot.by === 'entity' && tl.scopes().lenses.size) { const ln = r2.laneAt(...rel(ev)); if (ln) return openScope({ kind: 'asset', id: ln.key }); }
     tl.select(hit && hit.type === 'event' ? hit.i : -1);
   });
   stage.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
@@ -367,6 +376,8 @@ export function mountViewer(el, tl, opts = {}) {
     i.supports.length ? h('div', { style: 'margin-top:4px' }, 'Supports the inference of:', i.supports.map((j) => evRow(j, null, '◇'))) : null);
   const readings = (i) => i.stances.length ? [h('h3', {}, 'How each hypothesis reads this'), i.stances.map((x) => h('div', { style: 'padding:2px 0' },
     h('span', { class: 'tp-tag', style: `color:${x.claim.stance === 'contradict' ? th.contradict : th.support}` }, `${x.id} ${x.claim.stance === 'contradict' ? 'against' : 'for'}: ${x.tier || 'no weight'}`), x.claim.note || '', h('span', { class: 'tp-why' }, x.why)))] : null;
+  const bearsOn = (i) => { const list = (s.claimsByEvent.get(i.index) || []).filter((x) => x.kind === 'asset'); return list.length ? [h('h3', {}, 'Bears on these assets'), list.map((x) => h('div', { class: 'tp-asset', onclick: () => openScope({ kind: 'asset', id: x.id }) },
+    h('span', { class: 'n' }, x.name), h('span', { class: 'w' }, `${x.claim.stance === 'contradict' ? 'against' : 'for'} compromise, ${tier(tl, x.claim, i.index).tier || 'no weight'}`)))] : null; };
   const raisers = (i) => i.wouldConfirm.length ? [h('h3', {}, 'What would raise confidence'), i.wouldConfirm.map((w) => { const [lab, col] = STATUS[w.status] || STATUS.open;
     return h('div', { style: 'padding:3px 0' }, h('span', { class: 'tp-tag', style: `color:${col}` }, lab), w.what, w.where ? h('span', { class: 'tp-why' }, 'from: ' + w.where) : null); })] : null;
   function relatedNodes() {
@@ -415,7 +426,7 @@ export function mountViewer(el, tl, opts = {}) {
         ['Interval', `${fmtTime(i.interval[0], res)} to ${fmtTime(i.interval[1], res)}`],
         ['Width', fmtDuration(i.interval[1] - i.interval[0]) + (i.tightenedBy > 1 ? `, tightened ${fmtDuration(i.tightenedBy)} by constraints` : '')],
         ['Known since', Number.isFinite(i.learnedAt) ? fmtTime(i.learnedAt, US.min) : null]]),
-      readings(i), raisers(i),
+      readings(i), bearsOn(i), raisers(i),
       i.row.note ? [h('h3', {}, 'Note'), h('div', {}, i.row.note)] : null,
       i.causes.length || i.effects.length ? [h('h3', {}, 'Direct links'), i.causes.map((e) => link(e, e.a, '←')), i.effects.map((e) => link(e, e.b, '→'))] : null,
       i.stances.length ? [h('h3', {}, 'Hypotheses'), i.stances.map((x) => h('div', { style: `color:${x.claim.stance === 'contradict' ? th.contradict : th.support}` }, `${x.claim.stance === 'contradict' ? 'Contradicts' : 'Supports'} ${x.id}${x.claim.note ? ': ' + x.claim.note : ''}`))] : null,
@@ -428,11 +439,11 @@ export function mountViewer(el, tl, opts = {}) {
   const STATE = { support: th.support, contradict: th.contradict, mixed: `linear-gradient(135deg,${th.support} 50%,${th.contradict} 50%)`, silent: 'transparent' };
   const STATE_T = { support: 'supports', contradict: 'contradicts', mixed: 'both supports and contradicts', silent: 'does not address' };
   function lensNodes(st, steps, k) {
-    const lens = tl.view.hypothesis, story = tl.story(), idx = tl.cited(), r = lens ? relevance(tl, idx, lens) : null, out = [];
+    const lensId = tl.view.hypothesis, L = tl.lens(), lens = L && L.kind ? L.label : lensId, story = tl.story(), idx = tl.cited(), r = lensId ? relevance(tl, idx, lensId) : null, out = [];
     const rd = (cl, i) => `${cl.stance === 'contradict' ? 'contradicts' : 'supports'} ${lens}, ${tier(tl, cl, i).tier || 'no weight'}${cl.note ? ': ' + cl.note : ''}`;
     if (r) {
       const n = idx.length, stanceOf = new Map([...r.support.map((x) => [x.i, x]), ...r.contradict.map((x) => [x.i, x])]);
-      const also = Array.isArray(st.window) ? omitted(tl, lens, st.window[0], st.window[1], new Set(idx)) : [];
+      const also = Array.isArray(st.window) ? omitted(tl, lensId, st.window[0], st.window[1], new Set(idx)) : [];
       const other = st.hypothesis && st.hypothesis !== lens;
       out.push(h('div', { class: 'tp-lens' },
         h('div', {}, h('b', { style: 'color:#fff' }, `Reading this step as ${lens}. `),
@@ -440,12 +451,12 @@ export function mountViewer(el, tl, opts = {}) {
           n ? [h('span', { style: `color:${th.support}` }, `${r.support.length} support it`), ', ', h('span', { style: `color:${th.contradict}` }, `${r.contradict.length} contradict it`), `, and ${r.silent.length} it does not address.`] : null),
         other ? h('div', { style: 'color:#e0b34a;margin-top:3px' }, `This step was written for ${st.hypothesis}; its text argues that case, not ${lens}.`) : null,
         tl.view.lensPinned ? h('div', { style: 'margin-top:3px;color:#9aa6b8' }, `${lens} stays on as you step. `, h('a', { onclick: () => { tl.followStory(); hypSel.value = tl.view.hypothesis || ''; } }, 'Follow the walkthrough instead')) : null,
-        h('div', { style: 'margin-top:3px' }, story.id === 'main' ? h('a', { onclick: () => switchStory('hyp:' + lens) }, `See how ${lens} argues this`) : h('a', { onclick: () => switchStory('main') }, 'Return to the investigation at this point'))));
+        L && L.kind ? null : h('div', { style: 'margin-top:3px' }, story.id === 'main' ? h('a', { onclick: () => switchStory('hyp:' + lensId) }, `See how ${lens} argues this`) : h('a', { onclick: () => switchStory('main') }, 'Return to the investigation at this point'))));
       out.push(h('div', { style: 'margin-top:8px' }, idx.map((i) => { const c = stanceOf.get(i);
         return evRow(i, c ? rd(c.claim, i) : `${lens} does not address this`); })));
       if (also.length) out.push(h('div', { class: 'tp-split' }, `Also relevant to ${lens} in this period, not cited by this step (${also.length}):`,
         also.slice(0, 8).map((c) => evRow(c.i, rd(c.claim, c.i))), also.length > 8 ? h('div', {}, `and ${also.length - 8} more`) : null));
-      const states = stepStates(tl, steps, lens), nx = states.findIndex((x, j) => j > k && x !== 'silent');
+      const states = stepStates(tl, steps, lensId), nx = states.findIndex((x, j) => j > k && x !== 'silent');
       out.push(h('div', { class: 'tp-strip', title: `Which steps bear on ${lens}` }, states.map((x, j) => h('i', { class: j === k ? 'cur' : '', style: `background:${STATE[x]}`, title: `${steps[j].title}: ${STATE_T[x]} ${lens}`, onclick: () => go(j) })),
         nx >= 0 ? h('button', { style: 'margin-left:6px', onclick: () => go(nx) }, `Next step relevant to ${lens} ›`) : h('span', { style: 'color:#7c8798;margin-left:6px' }, `no later step bears on ${lens}`)));
     } else out.push(h('div', { style: 'margin-top:8px' }, idx.map((i) => evRow(i))));
@@ -457,6 +468,54 @@ export function mountViewer(el, tl, opts = {}) {
     }
     return out;
   }
+  // ---- the scope page: the same parts at every scope (ADR 0003) ----------------------------------
+  const chip = (status) => h('span', { class: 'tp-chip', style: `color:${th.status[status]};border-color:${th.status[status]}` }, ASSET[status].label);
+  function openScope(scope) {
+    if (!tl.pushScope(scope)) return;
+    const st = tl.steps()[tl.view.step], L = tl.lens();
+    hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t))); hypSel.value = tl.view.hypothesis || '';
+    if (st) enter(st); else if (L && L.byEvent.size) animateTo(...extent([...L.byEvent.keys()])); 
+  }
+  const backScope = () => { if (tl.popScope()) { const st = tl.steps()[tl.view.step]; if (st && st.view) setMode(st.view); } };
+  const assetRow = (a) => h('div', { class: 'tp-asset', title: a.text, onclick: () => openScope({ kind: 'asset', id: a.entity.id }) }, chip(a.status), h('span', { class: 'n' }, a.entity.name || a.entity.id),
+    h('span', { class: 'w' }, a.since != null ? 'since ' + fmtTime(a.since, US.min) : a.claims ? `${a.claims} claim${a.claims === 1 ? '' : 's'}` : ''));
+  const partLine = (o) => `${o.direct} direct, ${o.correlated} correlated, ${o.suspected} suspected`;
+  function scopeNodes() {
+    const sc = tl.scopes(); if (!sc.lenses.size) return null;
+    const scope = tl.scope(), path = tl.scopePath(), all = [...sc.assess.values()].sort((a, b) => b.rank - a.rank || (a.since ?? Infinity) - (b.since ?? Infinity));
+    const crumb = h('div', { class: 'tp-crumb' }, tl.scopeStack.length ? h('button', { title: 'Back to exactly where you were', onclick: backScope }, '‹ Back') : null,
+      path.map((pt, k) => [k ? '›' : null, k === path.length - 1 ? h('b', {}, pt.label) : h('a', { onclick: () => { tl.setScope(pt.kind === 'case' ? { kind: 'case' } : { kind: pt.kind, id: pt.id }); const st = tl.steps()[tl.view.step]; if (st) enter(st); } }, pt.label)]));
+    let q, ans, standing = null, inside = null, open = null;
+    if (scope.kind === 'case') {
+      const lp = linchpins(tl), lead = tl.hyp.find((x) => x.id === lp.leader), counts = {}; for (const a of all) counts[a.status] = (counts[a.status] || 0) + 1;
+      q = 'What happened?';
+      ans = lead ? [`Leading explanation: ${lead.id}, ${lead.name}.`, lp.events.size ? ` Its lead depends on ${[...lp.events.keys()].map((i) => s.rows[i].id).slice(0, 3).join(', ')}.` : ''] : 'No hypotheses are recorded.';
+      standing = h('div', { style: 'margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 6px' }, Object.keys(ASSET).filter((k) => counts[k]).map((k) => h('span', {}, chip(k), ` ${counts[k]}`)));
+      const loose = all.filter((a) => a.entity.scope == null && (a.claims || a.status === 'not-assessable'));
+      inside = [h('h3', {}, 'What is inside'), [...sc.lenses.values()].filter((l) => l.kind === 'group').map((l) => h('div', { class: 'tp-asset', onclick: () => openScope({ kind: 'group', id: l.key }) }, chip(l.worst), h('span', { class: 'n' }, l.label), h('span', { class: 'w' }, `${l.members.length} assets`))),
+        loose.length ? [h('div', { class: 'tp-split' }, 'Not in a group:'), loose.map(assetRow)] : null];
+      const na = all.filter((a) => a.status === 'not-assessable');
+      open = na.length ? [h('h3', {}, 'What is open'), h('div', { style: 'color:#9aa6b8' }, `${na.length} asset${na.length === 1 ? '' : 's'} cannot be assessed: nothing points to compromise, and nothing watched ${na.length === 1 ? 'it' : 'them'} for the whole incident window.`)] : null;
+    } else if (scope.kind === 'group') {
+      const L = tl.lens(); if (!L) return crumb;
+      q = L.question; ans = L.answer; const t = tally(tl, L.id);
+      standing = h('div', { style: 'color:#9aa6b8;margin-top:4px' }, `For compromise: ${partLine(t.for)}. Against: ${partLine(t.against)}. ${t.sources} independent sources.`);
+      inside = [h('h3', {}, 'What is inside'), [...L.members].sort((a, b) => b.rank - a.rank).map(assetRow)];
+    } else {
+      const a = sc.assess.get(s.entities.idx(scope.id)); if (!a) return crumb;
+      const L = tl.lens(), t = L ? tally(tl, L.id) : null, name = a.entity.name || a.entity.id;
+      q = `Is ${name} compromised?`; ans = [chip(a.status), ' ', a.text];
+      standing = t ? h('div', { style: 'color:#9aa6b8;margin-top:4px' }, `For: ${partLine(t.for)}. Against: ${partLine(t.against)}. ${t.sources} independent source${t.sources === 1 ? '' : 's'}.` + (t.directUnverified ? ` ${t.directUnverified} of ${t.directFor} direct claims rest on unverified supplied data.` : '')) : null;
+      const ev = [...a.byEvent].sort((x, y) => s.tMin[x[0]] - s.tMin[y[0]]);
+      inside = ev.length ? [h('h3', {}, `Evidence (${ev.length})`), ev.map(([i, c]) => evRow(i, `${c.stance === 'contradict' ? 'against' : 'for'} compromise, ${tier(tl, c, i).tier || 'no weight'}${c.note ? ': ' + c.note : ''}`))] : null;
+      const want = ev.flatMap(([i]) => (s.rows[i].wouldConfirm || []).filter((w) => w.status !== 'obtained').map((w) => ({ i, w })));
+      open = a.gaps.length || want.length ? [h('h3', {}, 'What is open'),
+        a.gaps.map((g) => h('div', { class: 'tp-cite', onclick: () => { const p = (g.t1 - g.t0) * 0.5; animateTo(g.t0 - p, g.t1 + p); } }, h('i', { class: 'tp-sw', style: `background:${gapColor(th, g)}` }), h('div', {}, h('div', {}, `${gapLabel(g)}: ${g.sourceName}`), h('div', { class: 'tp-why' }, g.reason || '')))),
+        want.map(({ i, w }) => h('div', { style: 'padding:3px 0' }, h('span', { class: 'tp-tag', style: 'color:#e0b34a' }, w.status || 'open'), `${w.what} (for ${s.rows[i].id})`, w.where ? h('span', { class: 'tp-why' }, 'from: ' + w.where) : null))] : null;
+      if (a.window.assumed) open = [open, h('div', { class: 'tp-why', style: 'margin-top:4px' }, 'The incident window was not stated; it is assumed from the earliest and latest claimed evidence.')];
+    }
+    return h('div', { class: 'tp-sec' }, crumb, h('div', { class: 'tp-q' }, q), h('div', { class: 'tp-ans' }, ans), standing, inside, open);
+  }
   function renderSide() {
     const story = tl.story(), steps = tl.steps(), k = tl.view.step, st = steps[k];
     otherEl = null;
@@ -464,7 +523,7 @@ export function mountViewer(el, tl, opts = {}) {
       h('button', { onclick: () => go(Math.max(0, k - 1)) }, '‹ Back'), h('button', { onclick: () => go(k + 1) }, k < 0 ? 'Start walkthrough ›' : 'Next ›'),
       h('span', {}, k < 0 ? `${steps.length} steps` : `${k + 1} / ${steps.length}`), k >= 0 ? h('button', { onclick: () => tl.leaveStep(), title: 'Keep the view, drop the step focus' }, 'Explore freely') : null);
     const picker = tl.stories.length > 1 ? h('label', { style: 'display:flex;gap:6px;align-items:center;color:#9aa6b8;margin-bottom:6px' }, 'Walkthrough',
-      sel(tl.stories.map((x) => [x.id, x.name + (x.generated ? ' (generated)' : '')]), story.id, switchStory)) : null;
+      sel([...tl.stories, ...(tl.stories.includes(story) ? [] : [story])].map((x) => [x.id, x.name + (x.generated ? ' (generated)' : '')]), story.id, (id) => { if (tl.scope().kind !== 'case') tl.setScope({ kind: 'case' }); switchStory(id); })) : null;
     const narr = steps.length || s.meta.blurb || picker ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'), picker,
       st ? [h('div', { class: 'tp-step-title' }, st.title), h('div', { class: 'tp-step-text' }, st.text),
         st.generated ? h('div', { style: 'margin-top:4px;color:#7c8798' }, 'Generated from this hypothesis’s claims; nobody wrote this text.') : null,
@@ -533,12 +592,14 @@ export function mountViewer(el, tl, opts = {}) {
       th.sev.map((c, i) => sw(c, 'sev ' + i)), sw('transparent', 'inferred', 'border:1.6px solid #9aa6b8;border-radius:50%'), sw('#9aa6b855', 'time uncertainty', 'width:22px;height:6px;border:1px solid #9aa6b8'),
       sw(th.edge, 'causal / order link', 'height:2px;width:18px'), sw(th.prov, 'provenance link', 'height:2px;width:18px'),
       sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw('transparent', 'direct', `border:3.5px solid ${th.support};border-radius:50%`), sw('transparent', 'correlated', `border:1.6px solid ${th.support};border-radius:50%`), sw('transparent', 'suspected', `border:1.6px dotted ${th.support};border-radius:50%`), sw(th.contradict, 'same rings in this colour: against'), sw('transparent', 'supplied, unverified (filled when verified)', `border:1.6px solid ${th.supplied}`), sw('transparent', 'not addressed by the hypothesis', 'border:1.6px dashed #7c8798;border-radius:50%'), sw('transparent', 'new since last seen', `border:1.6px solid ${th.fresh}`), sw(th.conflict, 'contradiction')));
-    sideBody.replaceChildren(...[narr, detail, related, clusters, gapSec, planSec, hyps, lintSec, legend].filter(Boolean));
+    const scoped = tl.scope().kind !== 'case';
+    sideBody.replaceChildren(...[scopeNodes(), narr, detail, related, scoped ? null : clusters, scoped ? null : gapSec, scoped ? null : planSec, scoped ? null : hyps, scoped ? null : lintSec, legend].filter(Boolean));
     active().invalidate();
   }
 
   const off = tl.on((what) => {
-    if (what === 'data') { s = tl.store; lint = lintNarrative(tl); hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t))); }
+    if (what === 'data') { s = tl.store; lint = lintNarrative(tl); }
+    if (what === 'data' || what === 'scope' || what === 'hypothesis') hypSel.replaceChildren(...hypItems().map(([v, t]) => h('option', { value: v }, t)));
     if (what !== 'view') { renderSide(); renderPop(); renderNote(); syncMenu(); trace.checked = tl.view.trace; hypSel.value = tl.view.hypothesis || ''; pivotSel.value = tl.view.pivot; }
     if (what === 'engine') engSel.value = tl.engine.name;
   });
@@ -547,7 +608,7 @@ export function mountViewer(el, tl, opts = {}) {
   setMode(opts.mode === '3d' ? '3d' : '2d'); placeSide(); renderSide(); renderNote(); syncMenu();
 
   return {
-    setMode, go, setStory: switchStory, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
+    setMode, go, setStory: switchStory, openScope, backScope, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
     destroy() { cancelAnimationFrame(anim); off(); document.removeEventListener('click', closeMenu); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }

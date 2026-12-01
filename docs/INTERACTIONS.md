@@ -1,6 +1,6 @@
 # Interactions
 
-How the parts of tempora talk to each other when a reader does something, as of 0.4. The diagrams
+How the parts of tempora talk to each other when a reader does something, as of 0.5. The diagrams
 are Mermaid and render on GitHub. They describe the code as it is; when an interaction changes,
 change its diagram in the same commit.
 
@@ -387,7 +387,74 @@ sequenceDiagram
   Note over X: the same call under Node:<br/>dataset + view.json in, the same file out
 ```
 
-## 11. From dataset to pixels
+## 11. Scopes: opening an asset and coming back
+
+Decisions: [adr/0002](adr/0002-scopes-and-asset-assessment.md), [adr/0003](adr/0003-scope-page-and-reading-through.md).
+
+```mermaid
+sequenceDiagram
+  actor Reader
+  participant P as Scope page (viewer)
+  participant T as Timeline
+  participant W as Story generator
+  participant R as Renderer
+  Reader->>P: click "ws7" in a case step
+  P->>T: pushScope(asset ws7), remembering step, window, selection
+  T->>W: story for ws7 (generated now, then cached)
+  W-->>T: steps from ws7's claims
+  T->>T: land on the step sharing the evidence the reader came from
+  T->>T: lens = ws7, relevant set, mask
+  T-->>P: emit "scope"
+  T-->>R: emit "scope"
+  P->>P: question and answer, standing, story, events, what is open
+  R->>R: draw only what bears on ws7, breadcrumb Case > Finance > ws7
+  Reader->>P: Back
+  P->>T: popScope()
+  T->>T: restore step, window, selection, lens
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Case
+  Case --> Group: open a group
+  Case --> Asset: open an asset named in the story
+  Group --> Asset: open an asset
+  Asset --> Event: open an event
+  Event --> Asset: back
+  Asset --> Group: back
+  Asset --> Case: back
+  Group --> Case: back
+  note right of Asset
+    Each move down pushes the place left behind.
+    Back pops it and restores step, window
+    and selection.
+  end note
+```
+
+## 12. How an asset's status is decided
+
+```mermaid
+flowchart TD
+  A[Entity] --> B[Strongest tier for, strongest tier against]
+  B --> C{Any evidence for?}
+  C -- no --> D{Direct evidence against?}
+  D -- yes --> E[Cleared]
+  D -- no --> F{A source covers it for the whole incident window, no gap?}
+  F -- yes --> G[No evidence, with coverage]
+  F -- no --> H[Not assessable]
+  C -- yes --> I{Against is direct?}
+  I -- yes --> J{For is suspected only?}
+  J -- yes --> E
+  J -- no --> K[Disputed]
+  I -- no --> L{For and against both correlated?}
+  L -- yes --> K
+  L -- no --> M{Strongest for}
+  M -- direct --> N[Confirmed]
+  M -- correlated --> O[Likely]
+  M -- suspected --> P[Suspected]
+```
+
+## 13. From dataset to pixels
 
 Unchanged since 0.1 except for the stories and the fresh marks; kept here so the picture is whole.
 

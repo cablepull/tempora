@@ -126,6 +126,14 @@ exportCSV(tl);                 // the view as CSV: events, gaps, links, claims
 node bin/tempora-csv.mjs case.json view.json > case.csv     # the same export, no browser
 ```
 
+Scopes and assets (0.5):
+
+```js
+tl.scopes().assess;                              // every entity: confirmed, likely, suspected, disputed, cleared, no-evidence, not-assessable
+tl.pushScope({ kind: 'asset', id: 'bastion-1' });   // read the case through one asset; remembers where you were
+tl.popScope();                                   // back to exactly that place
+```
+
 How the parts interact is drawn in [docs/INTERACTIONS.md](docs/INTERACTIONS.md). Design decisions are recorded in [docs/adr/](docs/adr/README.md).
 
 ### From a CDN
@@ -165,7 +173,7 @@ dominated by the sort and is similar in both.
 
 ## Status
 
-Version 0.4. Not yet done: scopes and per-asset assessment (decided, ADR 0002 and 0003), authored hypothesis walkthroughs, several analysts on one case, a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
+Version 0.5. Not yet done: reading through every scope with coverage guarantees (decided, ADR 0003), authored hypothesis walkthroughs, several analysts on one case, a single-file offline build, mip levels for the histogram (one fixed resolution today), GPU picking
 in 3D (CPU projection today), touch gestures, a light theme switch in the viewer (the theme exists),
 TypeScript declarations, and importers for common formats (Plaso, Timesketch, CloudTrail).
 

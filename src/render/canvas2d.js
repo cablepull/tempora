@@ -235,6 +235,11 @@ export class Canvas2DRenderer {
       if (y > H || y + LANE < AXIS) continue;
       g.fillStyle = th.group[gi % th.group.length]; g.fillRect(0, y + 1, 3, LANE - 2);
       g.fillStyle = th.text; g.fillText(clip(ln.label, 20), 10, y + LANE / 2 - 5);
+      if (sc.laneStatus && sc.laneStatus[L]) {          // asset status: a filled square, hollow when it could not be assessed
+        const stt = sc.laneStatus[L], c = th.status[stt]; g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 1.5;
+        if (stt === 'not-assessable' || stt === 'no-evidence') g.strokeRect(GUTTER - 16.5, y + LANE / 2 - 5.5, 9, 9); else g.fillRect(GUTTER - 17, y + LANE / 2 - 6, 10, 10);
+        if (stt === 'disputed') { g.fillStyle = th.bg; g.fillText('?', GUTTER - 15, y + LANE / 2); }
+      }
       g.fillStyle = th.dim; g.fillText(`${ln.group.replace(/^\d+ /, '')} · ${fmtCount(sc.laneTotal[L])}`, 10, y + LANE / 2 + 8);
       if (sc.freshLane[L]) { const t = `+${fmtCount(sc.freshLane[L])} new`; g.fillStyle = th.fresh; g.fillText(t, GUTTER - 8 - g.measureText(t).width, y + LANE / 2 - 5); }
     }
@@ -259,6 +264,8 @@ export class Canvas2DRenderer {
   }
 
   /** What is under a pixel: an event, a gap or a density bin. */
+  /** The lane under a point in the label gutter, or null. */
+  laneAt(px, py) { const sc = this.scene; if (!sc || px >= GUTTER || py < AXIS) return null; for (let L = 0; L < sc.lanes.length; L++) { const y = this.laneY[L] - this.scrollY; if (py >= y && py < y + LANE) return sc.lanes[L]; } return null; }
   pick(px, py) {
     for (const h of this.hits) if (h.type === 'fresh' && px >= h.x0 && px <= h.x1 && py >= h.y0 && py <= h.y1) return h;
     let best = null, bd = 100;

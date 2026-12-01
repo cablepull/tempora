@@ -134,6 +134,22 @@ export function validate(ds) {
     if (st.asOf != null && (time(st.asOf) === undefined || Number.isNaN(time(st.asOf)))) add('error', `${p}.asOf`, 'asOf is not a parseable time');
     (st.cites || []).forEach((id, j) => { if (!events.has(id)) add('error', `${p}.cites[${j}]`, `step cites unknown event ${JSON.stringify(id)}`); });
   });
+  // Asset claims (ADR 0002): written on the entity, in the same shape as hypothesis claims.
+  (ds.entities || []).forEach((e, i) => {
+    if (e.claims != null && !Array.isArray(e.claims)) { add('error', `entities[${i}].claims`, 'claims is a list of { event, stance, weight, note }'); return; }
+    const seen = new Set();
+    (e.claims || []).forEach((c, j) => { const p = `entities[${i}].claims[${j}]`;
+      if (!events.has(c.event)) add('error', `${p}.event`, `claim references unknown event ${JSON.stringify(c.event)}`);
+      if (!ENUMS.stance.includes(c.stance)) add('error', `${p}.stance`, `stance must be one of ${ENUMS.stance.join(', ')}: support means the event points to "${e.id}" being compromised`);
+      if (seen.has(c.event)) add('warn', `${p}.event`, `"${e.id}" has more than one claim about ${JSON.stringify(c.event)}`); seen.add(c.event);
+      if (c.weight != null && (typeof c.weight !== 'number' || c.weight < 0 || c.weight > 3)) add('warn', `${p}.weight`, `weight ${JSON.stringify(c.weight)} is outside 0 to 3`); });
+    if (e.scope != null && typeof e.scope !== 'string') add('error', `entities[${i}].scope`, 'scope is the name of the group this entity belongs to');
+  });
+  (ds.events || []).forEach((e, i) => { if (e.bearsOn != null) add('error', `events[${i}].bearsOn`, 'claims about an asset are written on the entity: entities[].claims: [{ event, stance, weight, note }]'); });
+  (ds.sources || []).forEach((s, i) => (s.covers || []).forEach((id, j) => { if (!entities.has(id)) add('error', `sources[${i}].covers[${j}]`, `source "${s.id}" covers unknown entity ${JSON.stringify(id)}`); }));
+  if (ds.meta && ds.meta.incidentWindow != null) { const w = ds.meta.incidentWindow, a = Array.isArray(w) && w.length === 2 ? [time(w[0]), time(w[1])] : null;
+    if (!a || a[0] === undefined || a[1] === undefined || !(a[0] < a[1])) add('error', 'meta.incidentWindow', 'meta.incidentWindow is [start, end], two times with start before end'); }
+  else if ((ds.entities || []).some((e) => (e.claims || []).length)) add('info', 'meta.incidentWindow', 'no incident window is stated, so it is assumed from the earliest and latest claimed evidence; state it, because "no evidence" depends on it');
   // A hypothesis whose direct support all comes from data someone else supplied and nobody checked.
   const srcById = new Map((ds.sources || []).map((s) => [s.id, s]));
   (ds.hypotheses || []).forEach((h, i) => {

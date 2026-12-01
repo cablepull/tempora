@@ -93,6 +93,16 @@ export class Store {
     this.clusters = (ds.clusters || []).map((c) => ({ ...c, name: c.name || c.id,
       idx: (c.events || []).map((id) => this.eventIds.get(id)).filter((x) => x !== undefined) }));
     this.hypotheses = ds.hypotheses || [];
+    // Every claim, indexed by the event it is about: hypothesis claims and asset claims together,
+    // so "what does this event bear on" is one lookup however many assets there are.
+    this.claimsByEvent = new Map();
+    const index = (kind, id, name, claims) => { for (const c of claims || []) { const i = this.eventIds.get(c.event); if (i === undefined) continue;
+      if (!this.claimsByEvent.has(i)) this.claimsByEvent.set(i, []); this.claimsByEvent.get(i).push({ kind, id, name, claim: c }); } };
+    for (const h of this.hypotheses) index('hypothesis', h.id, h.name, h.claims);
+    for (const e of this.entities.items) index('asset', e.id, e.name || e.id, e.claims);
+    const iw = this.meta.incidentWindow;
+    this.incidentWindow = Array.isArray(iw) && iw.length === 2 ? iw.map((v) => parseTime(v)) : null;
+    if (this.incidentWindow && !(this.incidentWindow[0] < this.incidentWindow[1])) this.incidentWindow = null;
     // Steps are normalised on the way in: times may be ISO strings or numbers, and `view` is
     // case-insensitive. Fewer ways to be wrong means generated datasets work first time.
     const tryTime = (v) => { try { const t = parseTime(v); return Number.isNaN(t) ? null : t; } catch { return null; } };

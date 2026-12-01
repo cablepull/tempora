@@ -34,7 +34,7 @@ export function buildScene(tl, width, opts = {}) {
   // events claimed by the active hypothesis.
   const focus = tl.focus();
   const cited = new Set(tl.cited());
-  const hyp = tl.hyp.find((h) => h.id === tl.view.hypothesis) || null;
+  const hyp = tl.lens();
   const must = new Set(tl.keyIdx);
   for (const i of cited) must.add(i);
   for (const i of focus.set) must.add(i);
@@ -75,6 +75,9 @@ export function buildScene(tl, width, opts = {}) {
   }
 
   const gaps = tl.gaps.filter((g) => g.t1 > t0 && g.t0 < t1 && g.lane < nL);
+  // Asset status per lane, when lanes are entities and the case assesses its assets.
+  let laneStatus = null;
+  if (tl.pivot.by === 'entity' && tl.scopes().lenses.size) { const as = tl.scopes().assess; laneStatus = lanes.map((ln) => { const a = as.get(s.entities.idx(ln.key)); return a ? a.status : null; }); }
 
   // Standing of what is drawn: the tier of the lens hypothesis's claim, independent sources
   // behind claimed events, supplied data, and linchpins.
@@ -86,6 +89,6 @@ export function buildScene(tl, width, opts = {}) {
   }
 
   return { t0, t1, width, bins, binPx: width / bins, lanes, lane, agg, laneTotal, laneDetail, maxBin,
-    marks, rows, pins, edges, prov, gaps, cited, focus, hyp, stand, folded: allL - nL, hidden: tl.hidden(), fresh, freshLane, freshOff, ghosts, truncated: q.count > cap,
+    marks, rows, pins, edges, prov, gaps, laneStatus, cited, focus, hyp, stand, folded: allL - nL, hidden: tl.hidden(), fresh, freshLane, freshOff, ghosts, truncated: q.count > cap,
     selected: tl.view.selected, store: s, FLAG, maxRows: o.maxRows, markPx: o.markPx };
 }
