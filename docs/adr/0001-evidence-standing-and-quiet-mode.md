@@ -1,6 +1,6 @@
 # ADR 0001: Evidence standing from scores and thresholds, and a quiet mode
 
-- **Status:** Accepted; not yet implemented. Target release 0.4.
+- **Status:** Accepted. Implemented in release 0.4.0, with the amendments and notes below.
 - **Date:** 2026-12-01
 - **Decided by:** Mehmet Yilmaz (cablepull)
 - **Diagrams:** [0001-uml.md](0001-uml.md)
@@ -139,6 +139,19 @@ without taking the analyst's word for it.
   view hides.
 - **Collapsing empty time** is deferred to a later release. It is not part of 0.4.
 - **Export:** the view can be exported as CSV. Recorded in [ADR 0004](0004-export-format.md).
+
+## Implementation notes (0.4.0)
+
+Where the release differs from the text above, for reasons found while building:
+
+- **"Does not distinguish"** compares the hypotheses that make a weighted claim about the event,
+  and needs at least two. A hypothesis that says nothing about an event is not counted as
+  scoring it zero, so an event two hypotheses score alike is marked even when a third is silent.
+- **Folded lanes** are not drawn at all, so a declared gap on a lane with nothing left is not
+  drawn either. Gaps on every lane that still shows an event are.
+- **Not built:** the validation note for records of the same moment with no `correlated` link;
+  collapsing empty time.
+- **Linchpins** are tested on a constructed case. None of the example cases has one.
 
 ## Still open
 
