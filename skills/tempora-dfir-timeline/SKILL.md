@@ -193,7 +193,7 @@ One standalone HTML file. Copy this exactly; change only the title and the datas
 <body>
 <div id="app"></div>
 <script type="module">
-const BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@88074bd86c9fad9b992cf67436211807bb547a76/';
+const BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7/';
 const { mount } = await import(BASE + 'src/index.js');
 const dataset = { /* the dataset */ };
 const { timeline, problems } = await mount('#app', dataset);

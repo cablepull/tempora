@@ -1,11 +1,26 @@
 [
   {
+    "version": "0.4.3",
+    "tag": "v0.4.3",
+    "commit": "55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7",
+    "date": "2026-12-01",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "The information panel detaches, moves and resizes; its corner grip moves when it pops out to show it can be dragged. The gaps example uses every 0.4 feature.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.4.2",
     "tag": "v0.4.2",
     "commit": "88074bd86c9fad9b992cf67436211807bb547a76",
     "date": "2026-12-01",
     "license": "PolyForm Noncommercial 1.0.0",
-    "summary": "The information panel detaches, moves and resizes, with a ridged corner to drag. The gaps example uses every 0.4 feature, including a linchpin and supplied data.",
+    "summary": "A visible corner grip for resizing floating panels.",
     "examples": [
       "gaps",
       "intrusion",
