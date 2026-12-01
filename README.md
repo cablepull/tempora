@@ -65,6 +65,9 @@ Four fictional scenarios are generated in the browser from seeded generators:
 | Evidence gaps (Orrery Labs cloud breach) | 58 k | 9 days | 14 holes across 23 sources, four competing explanations, a linchpin, supplied and relayed data: destroyed, lost to operations, never collected, and two undeclared silences; what bridges each one |
 | Aviation (Port Ansel runway incursion) | 51 k | 4 days down to 0.1 s | recorders with no shared clock, 8 Hz telemetry beside witness memory, three hypotheses that are all partly right |
 
+All cases are contrived. Any similarity to real companies is coincidental. Similarities to actual
+breaches and incidents are intended.
+
 Each has a guided walkthrough (arrow keys), and each step tells you what to toggle. Try "Correct
 clocks" off: the contradictions the raw timestamps produce are flagged immediately. The volume
 selector multiplies background activity up to about 1.2 million events.

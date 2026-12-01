@@ -84,7 +84,8 @@ try {
   const wasm = await fetch(BASE + 'dist/tempora.wasm').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   const tl = await lib.Timeline.create(dataset, { engine: 'auto', wasm });
   viewer = lib.mountViewer($('app'), tl, { mode: q.get('mode') === '3d' ? '3d' : '2d' });
-  $('note').textContent = `${dataset.events.length.toLocaleString()} events · ${rel.license} · commit ${rel.commit.slice(0, 7)} · built in ${Math.round(performance.now() - t0)} ms · arrow keys step through the walkthrough`;
+  $('note').title = 'All cases here are contrived. Any similarity to real companies is coincidental. Similarities to actual breaches and incidents are intended.';
+  $('note').textContent = `Contrived case: any similarity to real companies is coincidental, similarities to actual breaches are intended · ${dataset.events.length.toLocaleString()} events · ${rel.license} · commit ${rel.commit.slice(0, 7)} · built in ${Math.round(performance.now() - t0)} ms · arrow keys step through the walkthrough`;
   document.title = `${catalogue[id].name} · tempora ${rel.version}`;
   if (q.get('step') != null) viewer.go(Number(q.get('step')));
   window.tempora = { tl, viewer, release: rel };

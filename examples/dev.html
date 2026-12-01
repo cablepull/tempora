@@ -22,7 +22,7 @@
     <option value="1">volume ×1</option><option value="4">volume ×4</option><option value="10">volume ×10</option>
   </select>
   <button id="feed" hidden></button>
-  <span class="note" id="note">All scenarios are fictional and generated in your browser.</span>
+  <span class="note" id="note">All cases are contrived and generated in your browser. Any similarity to real companies is coincidental; similarities to actual breaches are intended.</span>
 </header>
 <div id="app"></div>
 <script type="module">
@@ -50,7 +50,8 @@ async function load() {
   const tl = await Timeline.create(ds, { engine: q.get('engine') || 'auto', wasm: await wasm });
   if (viewer) viewer.destroy();
   viewer = mountViewer($('app'), tl, { mode: q.get('mode') || '2d' });
-  $('note').textContent = `Fictional scenario · ${ds.events.length.toLocaleString()} events generated in ${Math.round(t1 - t0)} ms, indexed in ${Math.round(performance.now() - t1)} ms`;
+  $('note').title = 'All cases here are contrived. Any similarity to real companies is coincidental. Similarities to actual breaches and incidents are intended.';
+  $('note').textContent = `Contrived case, similarities to actual breaches intended · ${ds.events.length.toLocaleString()} events generated in ${Math.round(t1 - t0)} ms, indexed in ${Math.round(performance.now() - t1)} ms`;
   window.tempora = { tl, viewer };
   if (q.get('step')) viewer.go(Number(q.get('step')));
 }
