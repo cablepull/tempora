@@ -15,12 +15,46 @@ features are in [`docs/adr/`](docs/adr/README.md). How to cut a release is in
 
 | Version | Date | Commit | Licence | In one line |
 |---|---|---|---|---|
+| [0.5](#05-scopes-and-assets) | 2026-12-01 | [`73b5a60`](https://github.com/cablepull/tempora/commit/73b5a60da363bcfbc4c2934d3d63b9872db601e2) | PolyForm Noncommercial 1.0.0 | Case, group and asset scopes; a computed compromise status for every asset; drill down and back |
 | [0.4](#04-how-much-each-mark-deserves) | 2026-12-01 | [`55bdc76`](https://github.com/cablepull/tempora/commit/55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7) (0.4.3) | PolyForm Noncommercial 1.0.0 | Evidence graded by strength, sources and origin; a view that hides what is not relevant; CSV export; a detachable panel |
 | [0.3](#03-relevance) | 2026-11-30 | [`17fd5fa`](https://github.com/cablepull/tempora/commit/17fd5fac1fd41f64eba6774baeabdf31ec6ac6bd) | PolyForm Noncommercial 1.0.0 | A hypothesis lens, a walkthrough for every hypothesis, live additions |
 | [0.2](#02-focus-and-provenance) | 2026-11-30 | [`2ebcc4e`](https://github.com/cablepull/tempora/commit/2ebcc4e546b6dee88779d2d3552546559e8b2810) | PolyForm Noncommercial 1.0.0 | Focus and provenance, a validator, clusters, built for language models |
 | [0.1](#01-the-timeline) | 2026-11-28 | [`e87b497`](https://github.com/cablepull/tempora/commit/e87b4975014d5d2361740a458a6fda2e3865af53) | MIT | Uncertain time, clock correction, ordering constraints, evidence gaps, hypotheses, 2D and 3D |
 
 Use the newest commit of a version unless you need to reproduce an older page exactly.
+
+---
+
+## 0.5: scopes and assets
+
+Commit `73b5a60da363bcfbc4c2934d3d63b9872db601e2`, 2026-12-01. Decisions: [ADR 0002](docs/adr/0002-scopes-and-asset-assessment.md), [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
+
+- **Asset assessment.** "Is this asset compromised?" is asked of every entity. Evidence is
+  written as claims on the entity (`entities[].claims`); the status is computed: confirmed,
+  likely, suspected, disputed, cleared, no evidence, or not assessable.
+- **"No evidence" needs coverage.** An asset with nothing against it is "no evidence" only if a
+  source watched it for the whole incident window (`meta.incidentWindow`) with no gap. Otherwise
+  it is "not assessable". Coverage is inferred from events or declared (`sources[].covers`).
+- **"Compromised since"** per asset: the earliest supporting evidence at correlated or above.
+- **Three scopes:** case, group (`entities[].scope`) and asset. A group reports its worst status
+  and the count at each.
+- **An asset or group is a lens.** The view hides what does not bear on it; tiers, tallies and
+  export work as for a hypothesis. Its walkthrough is generated when first opened and ends with
+  what limits the answer.
+- **The scope page,** at the top of the information panel, with the same parts at every scope:
+  the question and its answer, standing, what is inside, what is open, then the story.
+- **Breadcrumb and drilling.** Opening a scope remembers the story, step, hypothesis, selection
+  and time window; Back restores them exactly. Opening lands on the step that shares evidence
+  with where the reader came from. `pushScope`, `popScope`, `setScope`, `scopePath`.
+- **Ways in:** the scope page's lists, a click on a lane's label, and "Bears on these assets" on
+  any event.
+- **Status marks on lanes** when lanes are entities.
+- **One index of claims by event** across hypotheses and assets (`store.claimsByEvent`).
+- **CSV:** `asset` rows with status, since, coverage and reasoning; asset claims; the scope and
+  the incident window in the `view` rows. The export narrows to the scope being read.
+- **Live additions** accept asset claims and report status changes.
+- **Validation** of asset claims, scopes, coverage and the incident window; `events[].bearsOn`
+  is rejected with a pointer to the right place.
 
 ---
 
@@ -174,9 +208,7 @@ which still applies to this commit.
 
 ## Decided, not released
 
-- **0.5:** scopes (case, group, asset), a computed compromise status for every asset, the scope
-  page and drilling. [ADR 0002](docs/adr/0002-scopes-and-asset-assessment.md), [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
-- **0.6:** reading through every scope, with coverage guarantees.
+- **0.6:** reading through every scope, with coverage guarantees, read-through order and progress. [ADR 0003](docs/adr/0003-scope-page-and-reading-through.md).
 
 What is deferred and what is known not to work well is in [`docs/NEXT.md`](docs/NEXT.md).
 

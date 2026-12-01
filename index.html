@@ -83,10 +83,10 @@
 
 <div class="wrap">
   <div class="instrument" id="instrument">
-    <iframe src="examples/view.html?v=0.4.3&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
+    <iframe src="examples/view.html?v=0.5.0&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
     <button class="guard" type="button" aria-label="Explore this case"><span>Explore this case</span></button>
   </div>
-  <p class="caption">A fictional cloud breach, running here from release 0.4.3 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
+  <p class="caption">A fictional cloud breach, running here from release 0.5.0 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
 </div>
 
 <div class="wrap">
@@ -163,6 +163,15 @@
 
     <div class="feature">
       <div>
+        <h3>Is this asset compromised?</h3>
+        <p>One question, asked of every host, account and service, answered from the evidence: confirmed, likely, suspected, disputed, cleared, no evidence, or not assessable. That last one is for assets nothing was watching, where “we found nothing” would be a guess.</p>
+        <p>Read the case, a group or a single asset through the same page: the question and its answer, how firmly it stands, what is inside, what is still open. Drill down, then come back to exactly where you were.</p>
+      </div>
+      <div class="shot"><a href="examples/view.html?s=gaps"><img src="site/img/scopes.png" width="1500" height="900" loading="lazy" alt="A case with a status mark beside each asset's lane, and a panel listing groups of assets with their worst status."></a></div>
+    </div>
+
+    <div class="feature flip">
+      <div>
         <h3>When evidence keeps arriving</h3>
         <p>A connected system can add evidence to an open case. You are told what is new, what is linked to the event you have selected, what bears on your hypothesis, and which conclusions changed. Evidence that moved leaves a dashed outline where it was.</p>
         <p>The view never moves on its own. Arrows at the edge say how much is new off screen.</p>
@@ -170,7 +179,7 @@
       <div class="shot"><a href="examples/view.html?s=intrusion&live=1"><img src="site/img/live.png" width="1500" height="900" loading="lazy" alt="A timeline with a notice bar: 24 new events, 2 connected to the selection, a new contradiction. New events carry corner marks."></a></div>
     </div>
 
-    <div class="feature flip">
+    <div class="feature">
       <div>
         <h3>A third dimension where it earns its place</h3>
         <p>In 3D, links arc over the floor instead of crossing every lane between their ends, busy periods rise as a skyline, and evidence gaps stand up as curtains.</p>
@@ -185,7 +194,7 @@
     <p style="margin-top:1.2rem">Most timelines will be written by a model working through case data. tempora is forgiving about how a dataset is written and strict about what it reports: one call validates the dataset, builds the page and lists every problem with the path to it.</p>
     <pre class="code" id="template"><code>&lt;div id="app" style="height:100vh"&gt;&lt;/div&gt;
 &lt;script type="module"&gt;
-<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7/';
+<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@73b5a60da363bcfbc4c2934d3d63b9872db601e2/';
 <span class="k">const</span> { mount } = <span class="k">await import</span>(BASE + 'src/index.js');
 <span class="k">const</span> dataset = { sources: [], entities: [], events: [] };   // your case
 <span class="k">await</span> mount('#app', dataset);
@@ -208,20 +217,21 @@
 
   <section id="next" aria-labelledby="next-h">
     <h2 id="next-h">What comes next</h2>
-    <p style="margin-top:1.2rem">Version 0.4 added evidence strength, origin, the quiet view and CSV export. These are decided and not built; the decisions are in <a href="https://github.com/cablepull/tempora/tree/main/docs/adr">the decision records</a>.</p>
+    <p style="margin-top:1.2rem">Version 0.5 added scopes and asset assessment. Every feature, by version and commit, is in <a href="https://github.com/cablepull/tempora/blob/main/RELEASES.md">the release document</a>. This is decided and not built:</p>
     <div class="three">
       <div>
-        <h3>Is this asset compromised?</h3>
-        <p>One question asked of every asset, answered from the evidence: confirmed, likely, suspected, cleared, disputed, no evidence, or not assessable where gaps mean nobody could have seen.</p>
-      </div>
-      <div>
-        <h3>Case, group, asset</h3>
-        <p>The same page at every scope: the question and its answer, how firmly it stands, the story, what is inside, what is open. Drill down and come back to exactly where you were.</p>
-      </div>
-      <div>
         <h3>Read all of it</h3>
-        <p>Every claim appears in its scope's story, and Next carries on into the assets that matter, so reading through covers everything relevant.</p>
+        <p>Every claim appears in its scope’s story, and Next carries on into the assets that matter, so reading through covers everything relevant.</p>
       </div>
+      <div>
+        <h3>Know what you have read</h3>
+        <p>Progress per scope, and marks on what is still unread.</p>
+      </div>
+      <div>
+        <h3>See what could be seen</h3>
+        <p>A coverage map of which sources watched which assets, and lanes ordered by when each was compromised.</p>
+      </div>
+    </div>
     </div>
     </div>
     <p style="margin-top:1.4rem">What 0.3 does not do well yet is listed, with the rest of the plan, in <a href="https://github.com/cablepull/tempora/blob/main/docs/NEXT.md">the project notes</a>.</p>

@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.5.0",
+    "tag": "v0.5.0",
+    "commit": "73b5a60da363bcfbc4c2934d3d63b9872db601e2",
+    "date": "2026-12-01",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "Case, group and asset scopes. Every asset gets a computed answer to whether it is compromised, including not assessable where nothing was watching. Drill down and come back to exactly where you were.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.4.3",
     "tag": "v0.4.3",
     "commit": "55bdc760bd6d5ecd3b53a0c51b06d7db845f41f7",
