@@ -1,11 +1,26 @@
 [
   {
+    "version": "0.4.2",
+    "tag": "v0.4.2",
+    "commit": "88074bd86c9fad9b992cf67436211807bb547a76",
+    "date": "2026-12-01",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "The information panel detaches, moves and resizes, with a ridged corner to drag. The gaps example uses every 0.4 feature, including a linchpin and supplied data.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.4.1",
     "tag": "v0.4.1",
     "commit": "e154c8d37efd21839062199c646a0b664a9cb474",
     "date": "2026-12-01",
     "license": "PolyForm Noncommercial 1.0.0",
-    "summary": "The information panel detaches, moves and resizes for comfortable reading. The gaps example now uses every 0.4 feature, including a linchpin and supplied data.",
+    "summary": "The information panel detaches; the gaps example is extended; the DFIR skill is in the repository.",
     "examples": [
       "gaps",
       "intrusion",
