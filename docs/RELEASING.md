@@ -100,3 +100,5 @@ commit. It only runs when started by hand.
 Every page uses relative paths, so any static host can serve a checkout of the repository.
 
 The page template in `skills/tempora-dfir-timeline/SKILL.md` is pinned to a release commit too; update it with the others.
+
+Add the release to [`../RELEASES.md`](../RELEASES.md): its commit, its date, and each feature in a line or two. That file is the record of what shipped when.

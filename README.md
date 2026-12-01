@@ -47,6 +47,8 @@ report: one `mount` call lists every problem with the path to it.
 
 A ready-made skill for incident response work is in [skills/tempora-dfir-timeline](skills/tempora-dfir-timeline/SKILL.md).
 
+Every feature by version, keyed to its commit: [RELEASES.md](RELEASES.md).
+
 ## Run the examples
 
 ```
