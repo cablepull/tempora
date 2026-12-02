@@ -1,6 +1,6 @@
 {
   "gaps": { "name": "Reading the holes", "kind": "Cloud breach", "events": "58 thousand events, 9 days",
-    "blurb": "Fourteen stretches of missing evidence across nineteen sources: some destroyed, some lost to ordinary operations, two that nobody declared." },
+    "blurb": "Fourteen stretches of missing evidence across 23 sources, four competing explanations, and a status for every asset. The fullest case: it uses every feature, from supplied data and a linchpin to reading through group by group." },
   "intrusion": { "name": "Eighteen days to ransomware", "kind": "Enterprise intrusion", "events": "120 thousand events, 18 days",
     "blurb": "A firewall stamped seven hours off, a cleared log, a timestomped file, and a first hypothesis that turns out to be wrong." },
   "supplychain": { "name": "A release that does not match its tag", "kind": "Software supply chain", "events": "82 thousand events, 5 months",

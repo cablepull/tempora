@@ -1,7 +1,7 @@
 // Renders the releases-by-examples matrix from the two manifests, so adding a release is one
 // entry in site/releases.json.
 export async function renderReleases(table, root = '') {
-  const [releases, catalogue] = await Promise.all([fetch(root + 'site/releases.json').then((r) => r.json()), fetch(root + 'site/examples.json').then((r) => r.json())]);
+  const [releases, catalogue] = await Promise.all([fetch(root + 'site/releases.json', { cache: 'no-cache' }).then((r) => r.json()), fetch(root + 'site/examples.json', { cache: 'no-cache' }).then((r) => r.json())]);
   const cols = []; for (const r of releases) for (const e of r.examples) if (!cols.includes(e)) cols.push(e);
   const el = (tag, text, attrs = {}) => { const n = document.createElement(tag); if (text != null) n.textContent = text; for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
   const head = el('tr'); head.append(el('th', 'Release', { scope: 'col' }));

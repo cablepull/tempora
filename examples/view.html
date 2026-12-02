@@ -48,7 +48,7 @@ if (q.get('embed')) document.body.classList.add('embed');
 let viewer = null;
 
 try {
-  const [releases, catalogue] = await Promise.all([fetch('../site/releases.json').then((r) => r.json()), fetch('../site/examples.json').then((r) => r.json())]);
+  const [releases, catalogue] = await Promise.all([fetch('../site/releases.json', { cache: 'no-cache' }).then((r) => r.json()), fetch('../site/examples.json', { cache: 'no-cache' }).then((r) => r.json())]);
   const rel = releases.find((r) => r.version === q.get('v')) || releases[0];
   const id = rel.examples.includes(q.get('s')) ? q.get('s') : rel.examples[0];
   for (const r of releases) $('release').add(new Option(`library ${r.version}`, r.version, false, r === rel));
@@ -85,7 +85,7 @@ try {
   const tl = await lib.Timeline.create(dataset, { engine: 'auto', wasm });
   viewer = lib.mountViewer($('app'), tl, { mode: q.get('mode') === '3d' ? '3d' : '2d' });
   $('note').title = 'All cases here are contrived. Any similarity to real companies is coincidental. Similarities to actual breaches and incidents are intended.';
-  $('note').textContent = `Contrived case: any similarity to real companies is coincidental, similarities to actual breaches are intended · ${dataset.events.length.toLocaleString()} events · ${rel.license} · commit ${rel.commit.slice(0, 7)} · built in ${Math.round(performance.now() - t0)} ms · arrow keys step through the walkthrough`;
+  $('note').textContent = `Release ${rel.version} · Contrived case: any similarity to real companies is coincidental, similarities to actual breaches are intended · ${dataset.events.length.toLocaleString()} events · ${rel.license} · commit ${rel.commit.slice(0, 7)} · built in ${Math.round(performance.now() - t0)} ms · arrow keys step through the walkthrough`;
   document.title = `${catalogue[id].name} · tempora ${rel.version}`;
   if (q.get('step') != null) viewer.go(Number(q.get('step')));
   window.tempora = { tl, viewer, release: rel };
