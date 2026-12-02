@@ -1,6 +1,6 @@
 {
   "name": "tempora",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Forensic timeline library: uncertainty-aware time, provenance, evidence gaps, competing hypotheses and cited narratives. JavaScript and WebAssembly engines, Canvas 2D and WebGL 3D renderers, zero dependencies.",
   "type": "module",
   "main": "src/index.js",

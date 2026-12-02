@@ -44,6 +44,16 @@ const CSS = `
 .tp-side-head button.ic{width:28px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center}.tp-side-head button.ic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .tp-side-head button.ic:disabled{opacity:.35;cursor:default}.tp-side-head button{padding:2px 8px}
 .tp-side-body{flex:1;overflow:auto;min-height:0}
+.tp-pin{flex:none;display:flex;flex-direction:column;min-height:0;background:#141a23;padding:8px 12px 6px}
+.tp-pin .tp-crumb{margin-bottom:4px}
+.tp-pin-top{display:flex;gap:8px;align-items:flex-start}.tp-pin-top .tp-step-title{flex:1;margin:0;cursor:pointer}
+.tp-pin-top button{padding:0 7px;line-height:1.5;flex:none}
+.tp-pin-text{overflow:auto;min-height:0;flex:1;margin-top:4px}
+.tp-pin .tp-nav{margin-top:6px;flex:none}
+.tp-pin.shut .tp-pin-text,.tp-pin.shut .tp-nav,.tp-pin.shut .tp-pin-pick{display:none}
+.tp-pin.shut .tp-step-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-pin-bar{flex:none;height:9px;cursor:row-resize;background:#161b24;border-top:1px solid #1e2530;border-bottom:1px solid #1e2530;position:relative;touch-action:none}
+.tp-pin-bar::after{content:'';position:absolute;left:calc(50% - 18px);top:3px;width:36px;height:2px;border-radius:2px;background:#5c6a80}.tp-pin-bar:hover::after{background:#6ef3ff}
 .tp-side-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
 .tp-side-grip::after{content:'';position:absolute;left:3px;top:calc(50% - 18px);width:2px;height:36px;border-radius:2px;background:#5c6a80}.tp-side-grip:hover::after{background:#6ef3ff}
 .tp-corner{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;z-index:3;border-bottom-right-radius:9px;touch-action:none;
@@ -148,7 +158,19 @@ export function mountViewer(el, tl, opts = {}) {
     // Called when the panel pops out: the corner nudges outward twice, so the movement says it can be dragged. It moves inward, because the panel clips what leaves it.
     c.hint = () => { c.classList.remove('hint'); void c.offsetWidth; c.classList.add('hint'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => c.classList.remove('hint'), 1800); };
     return c; };
-  const side = h('aside', { class: 'tp-side' }, sideGrip, sideHead, sideBody);
+  // The narrative is pinned above the rest of the panel, so the step being read stays in view while
+  // its evidence and the details scroll beneath. It takes what it needs up to a ceiling the reader
+  // can drag, and folds to its title line with one click. It never changes size on its own.
+  const pinEl = h('div', { class: 'tp-pin' }), pinBar = h('div', { class: 'tp-pin-bar', title: 'Drag to give the narrative more or less room' });
+  const pinState = { h: null, shut: opts.narrative === 'collapsed' || (opts.narrative !== 'open' && typeof innerHeight === 'number' && innerHeight < 560) };
+  const pinCap = () => { const H = side.clientHeight || 600; return pinState.h != null ? Math.max(70, Math.min(H * 0.75, pinState.h)) : Math.round(H * 0.4); };
+  const fitPin = () => { pinEl.style.maxHeight = pinState.shut ? '' : pinCap() + 'px'; pinEl.classList.toggle('shut', pinState.shut); pinBar.style.display = pinState.shut || pinEl.style.display === 'none' ? 'none' : ''; };
+  { let d = null;
+    pinBar.addEventListener('pointerdown', (ev) => { d = { y: ev.clientY, h: pinEl.offsetHeight }; pinBar.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+    pinBar.addEventListener('pointermove', (ev) => { if (!d) return; pinState.h = d.h + ev.clientY - d.y; fitPin(); });
+    pinBar.addEventListener('pointerup', () => { d = null; });
+    pinBar.addEventListener('dblclick', () => { pinState.h = null; fitPin(); }); }
+  const side = h('aside', { class: 'tp-side' }, sideGrip, sideHead, pinEl, pinBar, sideBody);
   const sideCorner = corner(side); side.append(sideCorner);
   function placeSide() {
     const f = sideState.floating; side.classList.toggle('float', f);
@@ -503,7 +525,7 @@ export function mountViewer(el, tl, opts = {}) {
     h('span', { class: 'w' }, a.since != null ? 'since ' + fmtTime(a.since, US.min) : a.claims ? `${a.claims} claim${a.claims === 1 ? '' : 's'}` : ''));
   const partLine = (o) => `${o.direct} direct, ${o.correlated} correlated, ${o.suspected} suspected`;
   function scopeNodes() {
-    const sc = tl.scopes(); if (!sc.lenses.size) return null;
+    const sc = tl.scopes(); if (!sc.lenses.size) return { crumb: null, page: null };
     const scope = tl.scope(), path = tl.scopePath(), all = [...sc.assess.values()].sort((a, b) => b.rank - a.rank || (a.since ?? Number.MAX_VALUE) - (b.since ?? Number.MAX_VALUE));
     const crumb = h('div', { class: 'tp-crumb' }, tl.scopeStack.length ? h('button', { title: 'Back to exactly where you were', onclick: backScope }, '‹ Back') : null,
       path.map((pt, k) => [k ? '›' : null, k === path.length - 1 ? h('b', {}, pt.label) : h('a', { onclick: () => { tl.setScope(pt.kind === 'case' ? { kind: 'case' } : { kind: pt.kind, id: pt.id }); const st = tl.steps()[tl.view.step]; if (st) enter(st); } }, pt.label)]));
@@ -537,12 +559,12 @@ export function mountViewer(el, tl, opts = {}) {
       const na = all.filter((a) => a.status === 'not-assessable');
       open = na.length ? [h('h3', {}, 'What is open'), h('div', { style: 'color:#9aa6b8' }, `${na.length} asset${na.length === 1 ? '' : 's'} cannot be assessed: nothing points to compromise, and nothing watched ${na.length === 1 ? 'it' : 'them'} for the whole incident window.`)] : null;
     } else if (scope.kind === 'group') {
-      const L = tl.lens(); if (!L) return crumb;
+      const L = tl.lens(); if (!L) return { crumb, page: null };
       q = L.question; ans = L.answer; const t = tally(tl, L.id);
       standing = h('div', { style: 'color:#9aa6b8;margin-top:4px' }, `For compromise: ${partLine(t.for)}. Against: ${partLine(t.against)}. ${t.sources} independent sources.`);
       inside = [h('h3', {}, 'What is inside'), listOf([...L.members].sort((a, b) => b.rank - a.rank)), attention(L.members), coverage(L.members)];
     } else {
-      const a = sc.assess.get(s.entities.idx(scope.id)); if (!a) return crumb;
+      const a = sc.assess.get(s.entities.idx(scope.id)); if (!a) return { crumb, page: null };
       const L = tl.lens(), t = L ? tally(tl, L.id) : null, name = a.entity.name || a.entity.id;
       q = `Is ${name} compromised?`; ans = [chip(a.status), ' ', a.text];
       standing = t ? h('div', { style: 'color:#9aa6b8;margin-top:4px' }, `For: ${partLine(t.for)}. Against: ${partLine(t.against)}. ${t.sources} independent source${t.sources === 1 ? '' : 's'}.` + (t.directUnverified ? ` ${t.directUnverified} of ${t.directFor} direct claims rest on unverified supplied data.` : '')) : null;
@@ -554,7 +576,7 @@ export function mountViewer(el, tl, opts = {}) {
         want.map(({ i, w }) => h('div', { style: 'padding:3px 0' }, h('span', { class: 'tp-tag', style: 'color:#e0b34a' }, w.status || 'open'), `${w.what} (for ${s.rows[i].id})`, w.where ? h('span', { class: 'tp-why' }, 'from: ' + w.where) : null))] : null;
       if (a.window.assumed) open = [open, h('div', { class: 'tp-why', style: 'margin-top:4px' }, 'The incident window was not stated; it is assumed from the earliest and latest claimed evidence.')];
     }
-    return h('div', { class: 'tp-sec' }, crumb, h('div', { class: 'tp-q' }, q), h('div', { class: 'tp-ans' }, ans), standing, progress, inside, open);
+    return { crumb, page: h('div', { class: 'tp-sec' }, h('div', { class: 'tp-q' }, q), h('div', { class: 'tp-ans' }, ans), standing, progress, inside, open) };
   }
   function renderSide() {
     const story = tl.story(), steps = tl.steps(), k = tl.view.step, st = steps[k];
@@ -567,13 +589,27 @@ export function mountViewer(el, tl, opts = {}) {
       h('span', {}, k < 0 ? `${steps.length} steps` : `${k + 1} / ${steps.length}`), k >= 0 ? h('button', { onclick: () => tl.leaveStep(), title: 'Keep the view, drop the step focus' }, 'Explore freely') : null);
     const picker = tl.stories.length > 1 ? h('label', { style: 'display:flex;gap:6px;align-items:center;color:#9aa6b8;margin-bottom:6px' }, 'Walkthrough',
       sel([...tl.stories, ...(tl.stories.includes(story) ? [] : [story])].map((x) => [x.id, x.name + (x.generated ? ' (generated)' : '')]), story.id, (id) => { if (tl.scope().kind !== 'case') tl.setScope({ kind: 'case' }); switchStory(id); })) : null;
-    const narr = steps.length || s.meta.blurb || picker ? h('div', { class: 'tp-sec' }, h('h3', {}, 'Narrative'), picker,
-      st ? [h('div', { class: 'tp-step-title' }, st.title), h('div', { class: 'tp-step-text' }, st.text),
-        st.children ? h('div', { style: 'margin-top:6px' }, st.children.map((id) => { const a = tl.scopes().assess.get(s.entities.idx(id)); return a ? assetRow(a) : null; })) : null,
-        st.generated ? h('div', { style: 'margin-top:4px;color:#7c8798' }, 'Generated from the recorded claims; nobody wrote this text.') : null,
-        st.asOf != null ? h('div', { style: 'margin-top:6px;color:#e0b34a' }, `Showing only evidence known by ${fmtTime(st.asOf, US.min)} UTC`) : null]
-        : h('div', { class: 'tp-step-text' }, story.generated ? `A walkthrough built from what ${story.hypothesis} claims about the evidence, in time order, ending with what it cannot explain.` : s.meta.blurb || ''), steps.length || reads() ? nav : null,
-      st ? lensNodes(st, steps, k) : null) : null;
+    const scopeView = scopeNodes(), hasNarr = steps.length || s.meta.blurb || picker || scopeView.crumb;
+    const intro = story.generated ? (story.steps.length ? `A walkthrough built from what ${lensName(story.hypothesis)} claims about the evidence, in time order, ending with what limits it.` : story.name) : s.meta.blurb || '';
+    pinEl.style.display = hasNarr ? '' : 'none';
+    if (hasNarr) {
+      const keep = pinEl.querySelector('.tp-pin-text'), was = keep && keep.dataset.k === story.id + '#' + k ? keep.scrollTop : 0;
+      const title = h('div', { class: 'tp-step-title', title: pinState.shut ? 'Open the narrative' : 'Fold the narrative to this line', onclick: () => { pinState.shut = !pinState.shut; renderSide(); } }, st ? st.title : story.id === 'main' ? 'Narrative' : story.name);
+      const text = h('div', { class: 'tp-pin-text' },
+        st ? [h('div', { class: 'tp-step-text' }, st.text),
+          st.generated ? h('div', { style: 'margin-top:4px;color:#7c8798' }, 'Generated from the recorded claims; nobody wrote this text.') : null,
+          st.asOf != null ? h('div', { style: 'margin-top:6px;color:#e0b34a' }, `Showing only evidence known by ${fmtTime(st.asOf, US.min)} UTC`) : null]
+          : h('div', { class: 'tp-step-text' }, intro));
+      text.dataset.k = story.id + '#' + k;
+      pinEl.replaceChildren(...[scopeView.crumb, picker ? h('div', { class: 'tp-pin-pick' }, picker) : null,
+        h('div', { class: 'tp-pin-top' }, title, h('button', { title: pinState.shut ? 'Open the narrative' : 'Fold the narrative to its title', 'aria-expanded': String(!pinState.shut), onclick: () => { pinState.shut = !pinState.shut; renderSide(); } }, pinState.shut ? '▸' : '▾')),
+        text, steps.length || reads() ? nav : null].filter(Boolean));
+      text.scrollTop = was;
+    }
+    fitPin();
+    const stepEvidence = st ? h('div', { class: 'tp-sec' }, h('h3', {}, 'This step'),
+      st.children ? h('div', {}, st.children.map((id) => { const a = tl.scopes().assess.get(s.entities.idx(id)); return a ? assetRow(a) : null; })) : null,
+      lensNodes(st, steps, k)) : null;
 
     let detail = null;
     if (tl.view.selected >= 0) {
@@ -637,7 +673,7 @@ export function mountViewer(el, tl, opts = {}) {
       sw(th.edge, 'causal / order link', 'height:2px;width:18px'), sw(th.prov, 'provenance link', 'height:2px;width:18px'),
       sw(th.gapDeclared, 'evidence destroyed'), sw(th.gapBenign, 'lost / not collected / unknown'), sw(th.gapDetected, 'unexplained silence'), sw('transparent', 'direct', `border:3.5px solid ${th.support};border-radius:50%`), sw('transparent', 'correlated', `border:1.6px solid ${th.support};border-radius:50%`), sw('transparent', 'suspected', `border:1.6px dotted ${th.support};border-radius:50%`), sw(th.contradict, 'same rings in this colour: against'), sw('transparent', 'supplied, unverified (filled when verified)', `border:1.6px solid ${th.supplied}`), sw('transparent', 'not addressed by the hypothesis', 'border:1.6px dashed #7c8798;border-radius:50%'), sw('transparent', 'new since last seen', `border:1.6px solid ${th.fresh}`), sw(th.conflict, 'contradiction')));
     const scoped = tl.scope().kind !== 'case';
-    sideBody.replaceChildren(...[scopeNodes(), narr, detail, related, scoped ? null : clusters, scoped ? null : gapSec, scoped ? null : planSec, scoped ? null : hyps, scoped ? null : lintSec, legend].filter(Boolean));
+    sideBody.replaceChildren(...[scopeView.page, stepEvidence, detail, related, scoped ? null : clusters, scoped ? null : gapSec, scoped ? null : planSec, scoped ? null : hyps, scoped ? null : lintSec, legend].filter(Boolean));
     active().invalidate();
   }
 
@@ -650,9 +686,10 @@ export function mountViewer(el, tl, opts = {}) {
   const onKey = (ev) => { const t = ev.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return; if (ev.key === 'q' || ev.key === 'Q') tl.setQuiet({ hide: !tl.view.quiet.hide }); else if (ev.key === 'ArrowRight') next(); else if (ev.key === 'ArrowLeft') prev(); else if (ev.key === 'Escape') tl.select(-1); };
   window.addEventListener('keydown', onKey);
   setMode(opts.mode === '3d' ? '3d' : '2d'); placeSide(); renderSide(); renderNote(); syncMenu(); syncNav();
+  const pinRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitPin()) : null; if (pinRO) pinRO.observe(side);
 
   return {
     setMode, go, next, prev, setStory: switchStory, openScope, backScope, detachPanel: detachSide, dockPanel: dockSide, animateTo, openDetails: openPop, closeDetails: closePop, renderer2d: r2, get renderer3d() { return r3; },
-    destroy() { cancelAnimationFrame(anim); off(); document.removeEventListener('click', closeMenu); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
+    destroy() { cancelAnimationFrame(anim); off(); if (pinRO) pinRO.disconnect(); document.removeEventListener('click', closeMenu); window.removeEventListener('keydown', onKey); r2.destroy(); if (r3) r3.destroy(); el.replaceChildren(); },
   };
 }
