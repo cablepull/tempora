@@ -1,11 +1,26 @@
 [
   {
+    "version": "0.6.2",
+    "tag": "v0.6.2",
+    "commit": "59f6637f21cbbf7b07299a81937976ea64e1f6ae",
+    "date": "2026-12-01",
+    "license": "PolyForm Noncommercial 1.0.0",
+    "summary": "Read the whole case in order, scope by scope, with progress. The narrative stays pinned at the top of the panel while details scroll beneath.",
+    "examples": [
+      "gaps",
+      "intrusion",
+      "supplychain",
+      "runway",
+      "minimal"
+    ]
+  },
+  {
     "version": "0.6.1",
     "tag": "v0.6.1",
     "commit": "ca4d85d36dd8a02cbd78f0af3bd060904cbd6d31",
     "date": "2026-12-01",
     "license": "PolyForm Noncommercial 1.0.0",
-    "summary": "Read the whole case in order, scope by scope, with progress. Back and forward buttons in the panel header.",
+    "summary": "Back and forward buttons with a step counter in the case panel header.",
     "examples": [
       "gaps",
       "intrusion",

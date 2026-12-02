@@ -83,10 +83,10 @@
 
 <div class="wrap">
   <div class="instrument" id="instrument">
-    <iframe src="examples/view.html?v=0.6.1&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
+    <iframe src="examples/view.html?v=0.6.2&s=gaps&embed=1&step=0" title="Live tempora timeline: a fictional cloud breach" loading="lazy"></iframe>
     <button class="guard" type="button" aria-label="Explore this case"><span>Explore this case</span></button>
   </div>
-  <p class="caption">A fictional cloud breach, running here from release 0.6.1 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
+  <p class="caption">A fictional cloud breach, running here from release 0.6.2 on the CDN. Fourteen stretches of evidence are missing across nineteen sources. Press Next in the panel to walk through it, or open it <a href="examples/view.html?s=gaps">full screen</a>.</p>
 </div>
 
 <div class="wrap">
@@ -203,7 +203,7 @@
     <p style="margin-top:1.2rem">Most timelines will be written by a model working through case data. tempora is forgiving about how a dataset is written and strict about what it reports: one call validates the dataset, builds the page and lists every problem with the path to it.</p>
     <pre class="code" id="template"><code>&lt;div id="app" style="height:100vh"&gt;&lt;/div&gt;
 &lt;script type="module"&gt;
-<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@ca4d85d36dd8a02cbd78f0af3bd060904cbd6d31/';
+<span class="k">const</span> BASE = 'https://cdn.jsdelivr.net/gh/cablepull/tempora@59f6637f21cbbf7b07299a81937976ea64e1f6ae/';
 <span class="k">const</span> { mount } = <span class="k">await import</span>(BASE + 'src/index.js');
 <span class="k">const</span> dataset = { sources: [], entities: [], events: [] };   // your case
 <span class="k">await</span> mount('#app', dataset);
